@@ -463,7 +463,7 @@ for _, container in ipairs({ uiContainer, coreGuiRef, playerGui }) do
 	if container then
 		pcall(function()
 			for _, child in ipairs(container:GetChildren()) do
-				if child:IsA("ScreenGui") and (child.Name == "CleanShell" or child.Name == "UGCEmotesGui" or child.Name == "AnimationsPackGui" or child.Name == "MovementGui") then
+				if child:IsA("ScreenGui") and (child.Name == "CleanShell" or child.Name == "CleanShellDock" or child.Name == "UGCEmotesGui" or child.Name == "AnimationsPackGui" or child.Name == "MovementGui") then
 					child:Destroy()
 				end
 			end
@@ -480,7 +480,19 @@ gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 csProtectGui(gui)
 
---// bottom-right minimized tab dock (Novoline pill style)
+--// bottom-right minimized tab dock (own full-bleed ScreenGui so pills always touch true screen edge on notched phones)
+local csDockGui = Instance.new("ScreenGui")
+csDockGui.Name = "CleanShellDock"
+csDockGui.ResetOnSpawn = false
+csDockGui.DisplayOrder = 54
+csDockGui.IgnoreGuiInset = true
+csDockGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+pcall(function() csDockGui.ScreenInsets = Enum.ScreenInsets.None end)
+if uiContainer == coreGuiRef and type(syn) == "table" and type(syn.protect_gui) == "function" then
+	pcall(syn.protect_gui, csDockGui)
+end
+csDockGui.Parent = uiContainer
+
 local csDock = Instance.new("Frame")
 csDock.Name = "MinimizedDock"
 csDock.AnchorPoint = Vector2.new(1, 1)
@@ -489,7 +501,7 @@ csDock.Size = UDim2.fromOffset(0, 0)
 csDock.AutomaticSize = Enum.AutomaticSize.XY
 csDock.BackgroundTransparency = 1
 csDock.ZIndex = 45
-csDock.Parent = gui
+csDock.Parent = csDockGui
 
 local csDockLayout = Instance.new("UIListLayout", csDock)
 csDockLayout.FillDirection = Enum.FillDirection.Vertical
@@ -745,16 +757,37 @@ knob.Parent = track
 
 Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
-local baseplateStarted = false
+local baseplateOn = false
+
+local function StopBaseplate()
+	local env = (type(getgenv) == "function" and getgenv()) or _G
+	env.__CS_BaseplateActive = false
+	env.__MicUpBaseplateExtenderPayload = nil
+	if type(env.__CS_BaseplateClones) == "table" then
+		for k, part in pairs(env.__CS_BaseplateClones) do
+			if part and part.Parent then
+				pcall(function() part:Destroy() end)
+			end
+			env.__CS_BaseplateClones[k] = nil
+		end
+	end
+end
+
+-- Ensure no leftover baseplate clones from a previous run remain when toggle starts OFF
+StopBaseplate()
+table.insert(_csCleanup, StopBaseplate)
 
 local function RunBaseplate()
     task.spawn(function()
         local PLACE_ID = 6884319169
-
         local env = (type(getgenv) == "function" and getgenv()) or _G
+        env.__CS_BaseplateActive = true
+        env.__CS_BaseplateRunId = (env.__CS_BaseplateRunId or 0) + 1
+        local myRunId = env.__CS_BaseplateRunId
 
         local PAYLOAD = ([[
 local PLACE_ID = %d
+local myRunId = %d
 local env = (type(getgenv) == "function" and getgenv()) or _G
 
 if game.PlaceId ~= PLACE_ID then
@@ -769,12 +802,15 @@ else
     local sizeX, sizeZ = original.Size.X, original.Size.Z
     local RADIUS = 3
 
-    local clones = {}
+    local clones = env.__CS_BaseplateClones or {}
+    env.__CS_BaseplateClones = clones
 
     local function ensureTile(gx, gz)
+        if not env.__CS_BaseplateActive or env.__CS_BaseplateRunId ~= myRunId then return end
         local k = gx .. "," .. gz
-        if clones[k] then return end
+        if clones[k] and clones[k].Parent then return end
         local clone = Instance.new("Part")
+        clone.Name = "CS_BaseplateTile"
         clone.Size = original.Size
         clone.Material = original.Material
         clone.Color = original.Color
@@ -786,6 +822,7 @@ else
     end
 
     local function update()
+        if not env.__CS_BaseplateActive or env.__CS_BaseplateRunId ~= myRunId then return end
         local char = plr.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
         if not hrp then return end
@@ -811,7 +848,7 @@ else
     end
 
     task.spawn(function()
-        while original.Parent do
+        while original.Parent and env.__CS_BaseplateActive and env.__CS_BaseplateRunId == myRunId do
             update()
             task.wait(1)
         end
@@ -825,10 +862,10 @@ local queueFn = (type(queue_on_teleport) == "function" and queue_on_teleport)
     or (type(syn) == "table" and type(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
     or (type(fluxus) == "table" and type(fluxus.queue_on_teleport) == "function" and fluxus.queue_on_teleport)
 
-if queueFn and env.__MicUpBaseplateExtenderPayload then
+if queueFn and env.__MicUpBaseplateExtenderPayload and env.__CS_BaseplateActive then
     pcall(queueFn, env.__MicUpBaseplateExtenderPayload)
 end
-]]):format(PLACE_ID)
+]]):format(PLACE_ID, myRunId)
 
         env.__MicUpBaseplateExtenderPayload = PAYLOAD
         local fn, err = loadstring(PAYLOAD)
@@ -868,14 +905,16 @@ local function setSwitch(on, skipAnim)
 	end
 end
 
---// switch starts off, floor logic runs on tap
+--// switch starts off, floor logic runs on toggle
 setSwitch(false, true)
 
 row.Activated:Connect(function()
-	if not baseplateStarted then
-		baseplateStarted = true
+	baseplateOn = not baseplateOn
+	setSwitch(baseplateOn)
+	if baseplateOn then
 		RunBaseplate()
-		setSwitch(true)
+	else
+		StopBaseplate()
 	end
 end)
 
@@ -4206,6 +4245,10 @@ local function RunUGCEmotes()
 	scroll.ZIndex = 21
 	scroll.Parent = listCard
 
+	local ugcListLayout = Instance.new("UIListLayout", scroll)
+	ugcListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	ugcListLayout.Padding = UDim.new(0, 0)
+
 	--// SYNK UGC Emotes 3-Engine Playback Method
 	local currentAnimTrack = nil
 	local currentEmoteId = nil
@@ -4872,62 +4915,54 @@ local function RunUGCEmotes()
 		return slot
 	end
 
+	local renderToken = 0
 	function updateVirtualList(force)
+		renderToken = renderToken + 1
+		local myToken = renderToken
 		local total = #currentSorted
-		if total == 0 then
-			lastStartIdx, lastEndIdx = -1, -1
-			for i = 1, #ugcPool do
-				ugcPool[i].btn.Visible = false
-			end
-			return
-		end
-		local y = math.max(0, scroll.CanvasPosition.Y)
-		local sc = (ugcScale and ugcScale.Scale > 0) and ugcScale.Scale or 1
-		local viewport = math.max(240, scroll.AbsoluteWindowSize.Y / sc)
-
-		local rawStart = math.floor(y / ITEM_H) + 1
-		local startIndex = math.clamp(rawStart - 4, 1, total)
-		local endIndex = math.min(total, rawStart + math.ceil(viewport / ITEM_H) + 10)
-
-		if not force and startIndex == lastStartIdx and endIndex == lastEndIdx then
-			return
-		end
-		lastStartIdx, lastEndIdx = startIndex, endIndex
-
-		local poolIdx = 1
-		for i = startIndex, endIndex do
-			local p = ugcPool[poolIdx]
-			if not p then
-				p = createUgcBtn()
-				ugcPool[poolIdx] = p
-			end
+		for i = 1, math.min(total, #ugcPool) do
+			local p = ugcPool[i]
 			local em = currentSorted[i]
 			local idStr = em._idStr or tostring(em.id)
-
 			p.em = em
 			p.idStr = idStr
+			p.btn.LayoutOrder = i
 			p.btn.Visible = true
-			p.btn.Position = UDim2.new(0, 0, 0, (i - 1) * ITEM_H)
 			p.btn.Text = em.name
 			p.starBtn.ImageColor3 = favEmotes[idStr] and STAR_GOLD or STAR_GRAY
-
-			poolIdx = poolIdx + 1
 		end
-
-		for i = poolIdx, #ugcPool do
+		for i = total + 1, #ugcPool do
 			local p = ugcPool[i]
 			p.em = nil
 			p.idStr = nil
 			p.btn.Visible = false
 		end
+		if total > #ugcPool then
+			task.spawn(function()
+				local created = 0
+				for i = #ugcPool + 1, total do
+					if renderToken ~= myToken or not scroll.Parent then return end
+					local p = ugcPool[i]
+					if not p then
+						p = createUgcBtn()
+						ugcPool[i] = p
+					end
+					local em = currentSorted[i]
+					local idStr = em._idStr or tostring(em.id)
+					p.em = em
+					p.idStr = idStr
+					p.btn.LayoutOrder = i
+					p.btn.Visible = true
+					p.btn.Text = em.name
+					p.starBtn.ImageColor3 = favEmotes[idStr] and STAR_GOLD or STAR_GRAY
+					created = created + 1
+					if created % 15 == 0 then
+						task.wait()
+					end
+				end
+			end)
+		end
 	end
-
-	scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		updateVirtualList(false)
-	end)
-	scroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(function()
-		updateVirtualList(true)
-	end)
 
 	local synkLoaded = false
 	for _, em in ipairs(emotesList) do
@@ -4941,7 +4976,7 @@ local function RunUGCEmotes()
 		synkLoaded = true
 	end
 
-	local MAX_RESULTS = 250
+	local MAX_RESULTS = 150
 	function populateList(filter)
 		filter = filter and filter:lower() or ""
 
