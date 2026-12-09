@@ -184,6 +184,83 @@ end
 --// pre-warm Molto filled icons in background so star/search/stop icons are ready immediately
 csGetMoltoSprites({ "search-24-filled", "star-24-filled", "copy-24-filled", "chevron-down-24-filled", "stop-24-filled" })
 
+--// hidden settings folder persistence (resize + toggles, survives .rj / re-execute)
+local HS_DIR  = "hidden settings"
+local HS_FILE = HS_DIR .. "/config.json"
+local _hsIsFile    = isfile or (getgenv and getgenv().isfile)
+local _hsReadFile  = readfile or (getgenv and getgenv().readfile)
+local _hsWriteFile = writefile or (getgenv and getgenv().writefile)
+local _hsIsFolder  = isfolder or (getgenv and getgenv().isfolder)
+local _hsMakeFolder = makefolder or (getgenv and getgenv().makefolder)
+
+local csConfig = {
+	resize = { Settings = 1, Movement = 1, AnimPack = 1, UGCEmotes = 1 },
+	toggles = {
+		TPTool = false,
+		InfJump = false,
+		AntiVCB = false,
+		Baseplate = false,
+		Sneak = false,
+		Glitch = false,
+		Spin = false,
+		CFrameSpeed = 1.0,
+	},
+}
+
+local function csEnsureHiddenDir()
+	if _hsMakeFolder and (not _hsIsFolder or not _hsIsFolder(HS_DIR)) then
+		pcall(_hsMakeFolder, HS_DIR)
+	end
+end
+csEnsureHiddenDir()
+
+if _hsIsFile and _hsReadFile and _hsIsFile(HS_FILE) then
+	pcall(function()
+		local decoded = HttpService:JSONDecode(_hsReadFile(HS_FILE))
+		if type(decoded) == "table" then
+			if type(decoded.resize) == "table" then
+				for k, v in pairs(decoded.resize) do
+					if type(v) == "number" then
+						csConfig.resize[k] = math.clamp(v, 0.55, 1.45)
+					end
+				end
+			end
+			if type(decoded.toggles) == "table" then
+				for k, v in pairs(decoded.toggles) do
+					if k == "CFrameSpeed" and type(v) == "number" then
+						csConfig.toggles.CFrameSpeed = math.clamp(v, 0.2, 8.0)
+					elseif type(v) == "boolean" then
+						csConfig.toggles[k] = v
+					end
+				end
+			end
+		end
+	end)
+end
+
+local _hsSaveToken = 0
+local function csSaveConfig(immediate)
+	if not _hsWriteFile then return end
+	local function doWrite()
+		pcall(function()
+			csEnsureHiddenDir()
+			_hsWriteFile(HS_FILE, HttpService:JSONEncode(csConfig))
+		end)
+	end
+	if immediate then
+		_hsSaveToken = _hsSaveToken + 1
+		doWrite()
+		return
+	end
+	_hsSaveToken = _hsSaveToken + 1
+	local myTok = _hsSaveToken
+	task.delay(0.25, function()
+		if _hsSaveToken == myTok then
+			doWrite()
+		end
+	end)
+end
+
 --// boot guards — executor may fire before the player exists
 local player = Players.LocalPlayer
 if not player then
@@ -336,6 +413,10 @@ end))
 trackConn(UserInputService.InputEnded:Connect(function(input)
 	local r = _csActiveResize
 	if r and (input == r.input or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+		if r.saveKey and r.mode == "scale" then
+			csConfig.resize[r.saveKey] = r.frame:GetAttribute("CS_UserZoom") or 1
+			csSaveConfig()
+		end
 		_csActiveResize = nil
 		_G.CleanShell_Resizing = false
 	end
@@ -344,10 +425,22 @@ end))
 local function csAttachResizable(frame, baseW, baseH, scaleInst, opts)
 	opts = opts or {}
 	local mode = opts.mode or "size"
+	local saveKey = opts.saveKey
 	local minW = opts.minW or 210
 	local maxW = opts.maxW or 480
 	local minH = opts.minH or 240
 	local maxH = opts.maxH or 680
+
+	if saveKey and mode == "scale" then
+		local savedZoom = tonumber(csConfig.resize[saveKey])
+		if savedZoom then
+			savedZoom = math.clamp(savedZoom, 0.55, 1.45)
+			frame:SetAttribute("CS_UserZoom", savedZoom)
+			if scaleInst then
+				scaleInst.Scale = csGetResponsiveScale(baseW, baseH) * savedZoom
+			end
+		end
+	end
 
 	local corner = Instance.new("TextButton")
 	corner.Name = "ResizeCorner"
@@ -375,6 +468,10 @@ local function csAttachResizable(frame, baseW, baseH, scaleInst, opts)
 				if scaleInst then
 					scaleInst.Scale = csGetResponsiveScale(baseW, baseH)
 				end
+				if saveKey then
+					csConfig.resize[saveKey] = 1
+					csSaveConfig()
+				end
 			else
 				frame.Size = UDim2.fromOffset(baseW, baseH)
 			end
@@ -389,6 +486,7 @@ local function csAttachResizable(frame, baseW, baseH, scaleInst, opts)
 			baseH = baseH,
 			scaleInst = scaleInst,
 			mode = mode,
+			saveKey = saveKey,
 			minW = minW,
 			maxW = maxW,
 			minH = minH,
@@ -670,7 +768,7 @@ panelRim.Transparency = NumberSequence.new({
 local panelScale = Instance.new("UIScale")
 panelScale.Parent = panel
 csAttachResponsiveScale(panel, 280, 372, gui, panelScale)
-csAttachResizable(panel, 280, 372, panelScale, { mode = "scale" })
+csAttachResizable(panel, 280, 372, panelScale, { mode = "scale", saveKey = "Settings" })
 
 --// header
 local header = Instance.new("TextLabel")
@@ -905,11 +1003,19 @@ local function setSwitch(on, skipAnim)
 	end
 end
 
---// switch starts off, floor logic runs on toggle
-setSwitch(false, true)
+--// restore saved Baseplate toggle state
+if csConfig.toggles.Baseplate == true then
+	baseplateOn = true
+	setSwitch(true, true)
+	RunBaseplate()
+else
+	setSwitch(false, true)
+end
 
 row.Activated:Connect(function()
 	baseplateOn = not baseplateOn
+	csConfig.toggles.Baseplate = baseplateOn
+	csSaveConfig(true)
 	setSwitch(baseplateOn)
 	if baseplateOn then
 		RunBaseplate()
@@ -1213,16 +1319,23 @@ local function RunAntiVCB()
     end)
 end
 
-createToggleRow("AntiVCBRow", "Anti-VCB", 220, function(nextState)
+local _, setAntiVcbVisual = createToggleRow("AntiVCBRow", "Anti-VCB", 220, function(nextState)
 	if not nextState then
 		return false
 	end
+	csConfig.toggles.AntiVCB = true
+	csSaveConfig(true)
 	if not antiVcbStarted then
 		antiVcbStarted = true
 		RunAntiVCB()
 	end
 	return true
 end)
+if csConfig.toggles.AntiVCB == true then
+	antiVcbStarted = true
+	setAntiVcbVisual(true)
+	RunAntiVCB()
+end
 
 --// TP Tool (inventory tool toggle, mobile + PC, SYNK teleport physics)
 local tpToolEnabled = false
@@ -1377,8 +1490,10 @@ trackConn(player.CharacterAdded:Connect(function()
 	end
 end))
 
-createToggleRow("TPToolRow", "TP Tool", 0, function(nextState)
+local _, setTpVisual = createToggleRow("TPToolRow", "TP Tool", 0, function(nextState)
 	tpToolEnabled = nextState
+	csConfig.toggles.TPTool = nextState
+	csSaveConfig(true)
 	if nextState then
 		giveTPTool()
 	else
@@ -1386,6 +1501,11 @@ createToggleRow("TPToolRow", "TP Tool", 0, function(nextState)
 	end
 	return true
 end, false)
+if csConfig.toggles.TPTool == true then
+	tpToolEnabled = true
+	setTpVisual(true)
+	task.defer(giveTPTool)
+end
 
 --// Inf Jump toggle
 local infJumpEnabled = false
@@ -1398,10 +1518,16 @@ trackConn(UserInputService.JumpRequest:Connect(function()
 	end
 end))
 
-createToggleRow("InfJumpRow", "Inf Jump", 44, function(nextState)
+local _, setInfJumpVisual = createToggleRow("InfJumpRow", "Inf Jump", 44, function(nextState)
 	infJumpEnabled = nextState
+	csConfig.toggles.InfJump = nextState
+	csSaveConfig(true)
 	return true
 end, false)
+if csConfig.toggles.InfJump == true then
+	infJumpEnabled = true
+	setInfJumpVisual(true)
+end
 
 --// SYNK Sneak & Glitch Engines + Mobile Floating Toggle Buttons
 do
@@ -2187,14 +2313,14 @@ end
 	mPanel.Name = "MovementPanel"
 	mPanel.AnchorPoint = Vector2.new(0.5, 0.5)
 	mPanel.Position = UDim2.fromScale(0.5, 0.48)
-	mPanel.Size = UDim2.fromOffset(280, 204)
+	mPanel.Size = UDim2.fromOffset(280, 250)
 	mPanel.BackgroundColor3 = NV_WHITE
 	mPanel.BackgroundTransparency = 0
 	mPanel.BorderSizePixel = 0
 	mPanel.ClipsDescendants = true
 	mPanel.Parent = movementGui
-	local mScale = csAttachResponsiveScale(mPanel, 280, 204, movementGui)
-	csAttachResizable(mPanel, 280, 204, mScale, { mode = "scale" })
+	local mScale = csAttachResponsiveScale(mPanel, 280, 250, movementGui)
+	csAttachResizable(mPanel, 280, 250, mScale, { mode = "scale", saveKey = "Movement" })
 	Instance.new("UICorner", mPanel).CornerRadius = UDim.new(0, 28)
 
 	local mGrad = Instance.new("UIGradient", mPanel)
@@ -2249,7 +2375,7 @@ end
 
 	local mGroup = Instance.new("Frame")
 	mGroup.Name = "GroupCard"
-	mGroup.Size = UDim2.new(1, -28, 0, 92)
+	mGroup.Size = UDim2.new(1, -28, 0, 138)
 	mGroup.Position = UDim2.new(0, 14, 0, 42)
 	mGroup.BackgroundColor3 = NV_WHITE
 	mGroup.BackgroundTransparency = 0.955
@@ -2326,8 +2452,10 @@ end
 		return setVis
 	end
 
-	makeMovementToggle("Sneak", 0, function(on)
+	local setSneakVis = makeMovementToggle("Sneak", 0, function(on)
 		if _G_SneakState.isTweening then return false end
+		csConfig.toggles.Sneak = on
+		csSaveConfig(true)
 		if on then
 			if not _G_SneakState.isUnderground and _G_SneakState.toggleSneak then
 				_G_SneakState.toggleSneak()
@@ -2340,9 +2468,60 @@ end
 		return true
 	end)
 
-	makeMovementToggle("Glitch", 46, function(on)
+	local setGlitchVis = makeMovementToggle("Glitch", 46, function(on)
+		csConfig.toggles.Glitch = on
+		csSaveConfig(true)
 		ToggleGlitch(on)
 		return true
+	end)
+
+	local spinActive = false
+	local spinConn = nil
+	local SPIN_SPEED = 10
+	local function setSpin(on)
+		spinActive = on
+		if spinConn then
+			spinConn:Disconnect()
+			spinConn = nil
+		end
+		local c = LocalPlayer.Character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		if on then
+			if h then h.AutoRotate = false end
+			spinConn = trackConn(RunService.Heartbeat:Connect(function(dt)
+				if not spinActive then return end
+				local char = LocalPlayer.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local hrp = char and (char:FindFirstChild("HumanoidRootPart") or (hum and hum.RootPart))
+				if not hrp or not hum or hum.Health <= 0 then return end
+				if hum.AutoRotate then hum.AutoRotate = false end
+				hrp.CFrame = hrp.CFrame * CFrame.Angles(0, SPIN_SPEED * dt, 0)
+			end))
+		else
+			if h then h.AutoRotate = true end
+		end
+	end
+
+	local setSpinVis = makeMovementToggle("Spin", 92, function(on)
+		csConfig.toggles.Spin = on
+		csSaveConfig(true)
+		setSpin(on)
+		return true
+	end)
+
+	task.defer(function()
+		if csConfig.toggles.Sneak == true and not _G_SneakState.isUnderground and _G_SneakState.toggleSneak then
+			setSneakVis(true)
+			_G_SneakState.toggleSneak()
+		end
+		if csConfig.toggles.Glitch == true then
+			setGlitchVis(true)
+			ToggleGlitch(true)
+		end
+		if csConfig.toggles.Spin == true then
+			setSpinVis(true)
+			setSpin(true)
+		end
 	end)
 
 	movementRow.Activated:Connect(function()
@@ -2355,7 +2534,7 @@ end
 
 --// CFrame Speed glass slider card inside MovementGui (with 1.0x default lock)
 do
-	local cframeSpeed = 1.0
+	local cframeSpeed = math.clamp(tonumber(csConfig.toggles.CFrameSpeed) or 1.0, 0.2, 8.0)
 	local CF_MIN, CF_MAX = 0.2, 8.0
 	local CF_TRACK_H = 10
 	local CF_THUMB = Vector2.new(30, 18)
@@ -2393,7 +2572,7 @@ do
 	local cfCard = Instance.new("Frame")
 	cfCard.Name = "CFrameSpeedCard"
 	cfCard.Size = UDim2.new(1, -28, 0, 42)
-	cfCard.Position = UDim2.new(0, 14, 0, 146)
+	cfCard.Position = UDim2.new(0, 14, 0, 192)
 	cfCard.BackgroundColor3 = NV_WHITE
 	cfCard.BackgroundTransparency = 0.955
 	cfCard.BorderSizePixel = 0
@@ -2527,6 +2706,7 @@ do
 			wasLockedCf = false
 		end
 		syncCFrameLoop()
+		csConfig.toggles.CFrameSpeed = cframeSpeed
 	end
 
 	local function updateCfFromX(x, info)
@@ -2546,6 +2726,7 @@ do
 		_G.CleanShell_SlidingCF = false
 		setCfHeld(false)
 		renderCfSlider(CF_HOLD)
+		csSaveConfig()
 	end
 
 	cfHit.InputBegan:Connect(function(input)
@@ -2569,6 +2750,7 @@ do
 		end
 	end)
 	renderCfSlider(nil)
+	syncCFrameLoop()
 end
 
 --// SYNK UGC Emotes & Animation Pack (inserted below)
@@ -3317,7 +3499,7 @@ function RunAnimationsPack()
                 Parent = screenGui
             })
             local animScale = csAttachResponsiveScale(mainFrame, 280, 420, screenGui)
-            csAttachResizable(mainFrame, 280, 420, animScale, { mode = "scale" })
+            csAttachResizable(mainFrame, 280, 420, animScale, { mode = "scale", saveKey = "AnimPack" })
             createCorner(mainFrame, 28)
 
             local mainGrad = createInstance("UIGradient", {
@@ -3953,7 +4135,7 @@ local function RunUGCEmotes()
 	panel.ClipsDescendants = true
 	panel.Parent = ugcGui
 	local ugcScale = csAttachResponsiveScale(panel, PANEL_W, PANEL_H, ugcGui)
-	csAttachResizable(panel, PANEL_W, PANEL_H, ugcScale, { mode = "scale" })
+	csAttachResizable(panel, PANEL_W, PANEL_H, ugcScale, { mode = "scale", saveKey = "UGCEmotes" })
 	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 28)
 
 	local panelGrad = Instance.new("UIGradient", panel)
@@ -5437,6 +5619,7 @@ local function handleChatCommand(rawMsg)
 
 	local lower = string.lower(msg)
 	if lower == ".rj" or lower == ".rejoin" then
+		csSaveConfig(true)
 		print("[CleanShell] Rejoining server...")
 		local ok = pcall(function()
 			if game.JobId and game.JobId ~= "" then
