@@ -154,25 +154,67 @@ local TRACK_ON     = Color3.fromRGB(72, 72, 84)
 local ICON         = Color3.fromRGB(255, 255, 255)
 local TEXT_MAIN    = Color3.fromRGB(244, 244, 248)
 
---// topbar metrics (matches modern Roblox CoreGui topbar button)
+--// topbar metrics & responsive mobile scaling
 local TOPBAR = 44
-local function getTopbarPosition()
+local function csGetViewportSize()
+	local cam = workspace.CurrentCamera
+	if cam and cam.ViewportSize.X > 10 and cam.ViewportSize.Y > 10 then
+		return cam.ViewportSize
+	end
+	if gui and gui.AbsoluteSize.X > 10 and gui.AbsoluteSize.Y > 10 then
+		return gui.AbsoluteSize
+	end
+	return Vector2.new(800, 400)
+end
+
+local function csGetResponsiveScale(baseW, baseH)
+	local vs = csGetViewportSize()
+	local s = math.min(1, (vs.X - 24) / baseW, (vs.Y - 24) / baseH)
+	return math.clamp(s, 0.55, 1)
+end
+
+local function csAttachResponsiveScale(frame, baseW, baseH, screenGuiRef, scaleInst)
+	local sc = scaleInst or Instance.new("UIScale", frame)
+	local function refresh()
+		if frame and frame.Parent then
+			sc.Scale = csGetResponsiveScale(baseW, baseH)
+		end
+	end
+	refresh()
+	if screenGuiRef then
+		trackConn(screenGuiRef:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh))
+	end
+	local cam = workspace.CurrentCamera
+	if cam then
+		trackConn(cam:GetPropertyChangedSignal("ViewportSize"):Connect(refresh))
+	end
+	task.defer(refresh)
+	return sc
+end
+
+local function getTopbarMetrics()
+	local vs = csGetViewportSize()
+	local btnSize = (vs.Y > 0 and vs.Y < 450) and 38 or TOPBAR
 	local inset = GuiService:GetGuiInset()
-	local topY = inset.Y >= (TOPBAR + 4)
-		and (inset.Y - TOPBAR - 2)
-		or math.max(0, math.floor((inset.Y - TOPBAR) / 2))
+	local topY = inset.Y >= (btnSize + 4)
+		and (inset.Y - btnSize - 2)
+		or math.max(6, math.floor(math.max(0, inset.Y - btnSize) / 2))
 
 	local rightOffset = 16
 	local ok, tb = pcall(function()
 		return GuiService.TopbarInset
 	end)
-	local cam = workspace.CurrentCamera
-	local viewW = cam and cam.ViewportSize.X or 0
-	if ok and typeof(tb) == "Rect" and tb.Max.X > 0 and viewW > 0 and tb.Max.X < viewW then
-		rightOffset = math.max(16, (viewW - tb.Max.X) + 8)
+	if ok and typeof(tb) == "Rect" and vs.X > 10 and tb.Max.X > (vs.X * 0.4) and tb.Max.X < vs.X then
+		rightOffset = (vs.X - tb.Max.X) + 8
 	end
+	rightOffset = math.clamp(rightOffset, 12, math.max(12, math.floor(vs.X * 0.35)))
 
-	return UDim2.new(1, -rightOffset, 0, topY)
+	return UDim2.new(1, -rightOffset, 0, topY), btnSize
+end
+
+local function getTopbarPosition()
+	local pos = getTopbarMetrics()
+	return pos
 end
 
 --// ui container — prefer Delta's gethui() / get_hidden_gui() so CoreGui & topbar can't conflict
@@ -195,6 +237,7 @@ do
 end
 
 local function csProtectGui(screenGui)
+	pcall(function() screenGui.ScreenInsets = Enum.ScreenInsets.None end)
 	if uiContainer == coreGuiRef and type(syn) == "table" and type(syn.protect_gui) == "function" then
 		pcall(syn.protect_gui, screenGui)
 	end
@@ -263,6 +306,7 @@ panelRim.Transparency = NumberSequence.new({
 
 local panelScale = Instance.new("UIScale")
 panelScale.Parent = panel
+csAttachResponsiveScale(panel, 280, 372, gui, panelScale)
 
 --// header
 local header = Instance.new("TextLabel")
@@ -1758,6 +1802,7 @@ end
 	mPanel.BorderSizePixel = 0
 	mPanel.ClipsDescendants = true
 	mPanel.Parent = movementGui
+	csAttachResponsiveScale(mPanel, 280, 204, movementGui)
 	Instance.new("UICorner", mPanel).CornerRadius = UDim.new(0, 28)
 
 	local mGrad = Instance.new("UIGradient", mPanel)
@@ -2851,6 +2896,7 @@ function RunAnimationsPack()
             local normalSize = UDim2.new(0, 280, 0, 420)
 
             local screenGui = createInstance("ScreenGui", { Name = "AnimationsPackGui", ResetOnSpawn = false, DisplayOrder = 56, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = pgui })
+            pcall(function() screenGui.ScreenInsets = Enum.ScreenInsets.None end)
             local preloadContainer = createInstance("Frame", {
                 Name = "PreloadContainer",
                 Size = UDim2.fromOffset(1, 1),
@@ -2870,6 +2916,7 @@ function RunAnimationsPack()
                 ClipsDescendants = true,
                 Parent = screenGui
             })
+            local animScale = csAttachResponsiveScale(mainFrame, 280, 420, screenGui)
             createCorner(mainFrame, 28)
 
             local mainGrad = createInstance("UIGradient", {
@@ -3187,7 +3234,8 @@ function RunAnimationsPack()
 
             function updateAnimVirtualList(force)
                 local y = scrollFrame.CanvasPosition.Y
-                local viewport = scrollFrame.AbsoluteWindowSize.Y
+                local sc = (animScale and animScale.Scale > 0) and animScale.Scale or 1
+                local viewport = scrollFrame.AbsoluteWindowSize.Y / sc
                 if viewport <= 0 then viewport = 300 end
 
                 local startIndex = math.max(1, math.floor(y / ITEM_H) + 1)
@@ -3478,6 +3526,7 @@ local function RunUGCEmotes()
 	panel.BorderSizePixel = 0
 	panel.ClipsDescendants = true
 	panel.Parent = ugcGui
+	local ugcScale = csAttachResponsiveScale(panel, PANEL_W, PANEL_H, ugcGui)
 	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 28)
 
 	local panelGrad = Instance.new("UIGradient", panel)
@@ -4441,7 +4490,8 @@ local function RunUGCEmotes()
 
 	function updateVirtualList(force)
 		local y = scroll.CanvasPosition.Y
-		local viewport = scroll.AbsoluteWindowSize.Y
+		local sc = (ugcScale and ugcScale.Scale > 0) and ugcScale.Scale or 1
+		local viewport = scroll.AbsoluteWindowSize.Y / sc
 		if viewport <= 0 then viewport = 240 end
 
 		local startIndex = math.max(1, math.floor(y / ITEM_H) + 1)
@@ -5031,12 +5081,6 @@ toggleStroke.Thickness = 1
 toggleStroke.Transparency = 0.86
 pcall(function() toggleStroke.BorderStrokePosition = Enum.BorderStrokePosition.Inner end)
 
-pcall(function()
-	trackConn(GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(function()
-		toggle.Position = getTopbarPosition()
-	end))
-end)
-
 Instance.new("UICorner", toggle).CornerRadius = UDim.new(1, 0)
 
 local icon = Instance.new("ImageLabel")
@@ -5051,6 +5095,27 @@ icon.ScaleType = Enum.ScaleType.Fit
 icon.ZIndex = 31
 icon.Parent = toggle
 
+local function updateTopbarLayout()
+	local pos, btnSize = getTopbarMetrics()
+	toggle.Position = pos
+	toggle.Size = UDim2.fromOffset(btnSize, btnSize)
+	local icoSz = math.floor(btnSize * 0.55)
+	icon.Size = UDim2.fromOffset(icoSz, icoSz)
+end
+
+pcall(function()
+	trackConn(GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateTopbarLayout))
+end)
+trackConn(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateTopbarLayout))
+do
+	local cam = workspace.CurrentCamera
+	if cam then
+		trackConn(cam:GetPropertyChangedSignal("ViewportSize"):Connect(updateTopbarLayout))
+	end
+end
+task.defer(updateTopbarLayout)
+task.delay(0.5, updateTopbarLayout)
+
 --// open / close
 local isOpen = false
 
@@ -5064,13 +5129,14 @@ local function setOpen(open)
 	if open == isOpen then return end
 	isOpen = open
 
+	local targetScale = csGetResponsiveScale(280, 372)
 	if open then
 		panel.Visible = true
-		panelScale.Scale = 0.92
-		TweenService:Create(panelScale, TI_OPEN, { Scale = 1 }):Play()
+		panelScale.Scale = targetScale * 0.92
+		TweenService:Create(panelScale, TI_OPEN, { Scale = targetScale }):Play()
 		TweenService:Create(icon, TI_ICON, { Rotation = 90 }):Play()
 	else
-		local close = TweenService:Create(panelScale, TI_CLOSE, { Scale = 0.92 })
+		local close = TweenService:Create(panelScale, TI_CLOSE, { Scale = targetScale * 0.92 })
 		close:Play()
 		close.Completed:Once(function()
 			if not isOpen then
