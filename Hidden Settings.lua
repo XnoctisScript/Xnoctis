@@ -2495,7 +2495,9 @@ end
 				local hrp = char and (char:FindFirstChild("HumanoidRootPart") or (hum and hum.RootPart))
 				if not hrp or not hum or hum.Health <= 0 then return end
 				if hum.AutoRotate then hum.AutoRotate = false end
+				local vel = hrp.AssemblyLinearVelocity
 				hrp.CFrame = hrp.CFrame * CFrame.Angles(0, SPIN_SPEED * dt, 0)
+				hrp.AssemblyLinearVelocity = vel
 			end))
 		else
 			if h then h.AutoRotate = true end
@@ -2656,15 +2658,22 @@ do
 			return
 		end
 		if not cfHeartbeat then
-			cfHeartbeat = trackConn(RunService.Heartbeat:Connect(function(dt)
+			cfHeartbeat = trackConn(RunService.Stepped:Connect(function(_, dt)
 				local char = player.Character
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 				local hrp = char and (char:FindFirstChild("HumanoidRootPart") or (hum and hum.RootPart))
-				if not hrp or not hum or hum.Health <= 0 then return end
+				if not hrp or not hum or hum.Health <= 0 or hum.Sit then return end
+				local st = hum:GetState()
+				if st == Enum.HumanoidStateType.Climbing or st == Enum.HumanoidStateType.Seated or st == Enum.HumanoidStateType.PlatformStanding then
+					return
+				end
 				local moveDir = hum.MoveDirection
-				if moveDir.Magnitude > 0.01 then
+				local flat = Vector3.new(moveDir.X, 0, moveDir.Z)
+				if flat.Magnitude > 0.01 then
 					local baseWs = (hum.WalkSpeed and hum.WalkSpeed > 0) and hum.WalkSpeed or 16
-					hrp.CFrame = hrp.CFrame + (moveDir * (baseWs * (cframeSpeed - 1.0)) * dt)
+					local vel = hrp.AssemblyLinearVelocity
+					hrp.CFrame = hrp.CFrame + (flat.Unit * (baseWs * (cframeSpeed - 1.0)) * dt)
+					hrp.AssemblyLinearVelocity = vel
 				end
 			end))
 		end
