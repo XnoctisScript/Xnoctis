@@ -2452,7 +2452,7 @@ end
 		return setVis
 	end
 
-	local setSneakVis = makeMovementToggle("Sneak", 0, function(on)
+	local setSneakVis = makeMovementToggle("Sneak", 92, function(on)
 		if _G_SneakState.isTweening then return false end
 		csConfig.toggles.Sneak = on
 		csSaveConfig(true)
@@ -2504,7 +2504,7 @@ end
 		end
 	end
 
-	local setSpinVis = makeMovementToggle("Spin", 92, function(on)
+	local setSpinVis = makeMovementToggle("Spin", 0, function(on)
 		csConfig.toggles.Spin = on
 		csSaveConfig(true)
 		setSpin(on)
