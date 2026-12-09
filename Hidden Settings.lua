@@ -194,20 +194,21 @@ end
 
 local function getTopbarMetrics()
 	local vs = csGetViewportSize()
-	local btnSize = (vs.Y > 0 and vs.Y < 450) and 38 or TOPBAR
+	local isMobile = UserInputService.TouchEnabled or (vs.Y > 0 and vs.Y < 500)
+	local btnSize = isMobile and 38 or TOPBAR
 	local inset = GuiService:GetGuiInset()
-	local topY = inset.Y >= (btnSize + 4)
+	local topY = (inset.Y >= (btnSize + 4))
 		and (inset.Y - btnSize - 2)
-		or math.max(6, math.floor(math.max(0, inset.Y - btnSize) / 2))
+		or 8
 
-	local rightOffset = 16
+	local rightOffset = isMobile and 64 or 20
 	local ok, tb = pcall(function()
 		return GuiService.TopbarInset
 	end)
 	if ok and typeof(tb) == "Rect" and vs.X > 10 and tb.Max.X > (vs.X * 0.4) and tb.Max.X < vs.X then
 		rightOffset = (vs.X - tb.Max.X) + 8
 	end
-	rightOffset = math.clamp(rightOffset, 12, math.max(12, math.floor(vs.X * 0.35)))
+	rightOffset = math.clamp(rightOffset, 16, math.max(16, math.floor(vs.X * 0.4)))
 
 	return UDim2.new(1, -rightOffset, 0, topY), btnSize
 end
@@ -237,7 +238,7 @@ do
 end
 
 local function csProtectGui(screenGui)
-	pcall(function() screenGui.ScreenInsets = Enum.ScreenInsets.None end)
+	pcall(function() screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets end)
 	if uiContainer == coreGuiRef and type(syn) == "table" and type(syn.protect_gui) == "function" then
 		pcall(syn.protect_gui, screenGui)
 	end
@@ -2896,7 +2897,7 @@ function RunAnimationsPack()
             local normalSize = UDim2.new(0, 280, 0, 420)
 
             local screenGui = createInstance("ScreenGui", { Name = "AnimationsPackGui", ResetOnSpawn = false, DisplayOrder = 56, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = pgui })
-            pcall(function() screenGui.ScreenInsets = Enum.ScreenInsets.None end)
+            pcall(function() screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets end)
             local preloadContainer = createInstance("Frame", {
                 Name = "PreloadContainer",
                 Size = UDim2.fromOffset(1, 1),
