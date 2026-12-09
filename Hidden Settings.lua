@@ -412,16 +412,16 @@ local function getTopbarMetrics()
 		and (inset.Y - btnSize - 2)
 		or 8
 
-	local rightOffset = isPhone and 58 or 20
+	local rightOffset = isPhone and 22 or 20
 	local ok, tb = pcall(function()
 		return GuiService.TopbarInset
 	end)
 	local cam = workspace.CurrentCamera
 	local rawW = (cam and cam.ViewportSize.X > 10) and cam.ViewportSize.X or vs.X
-	if ok and typeof(tb) == "Rect" and rawW > 10 and tb.Max.X > (rawW * 0.4) and tb.Max.X < rawW then
+	if ok and typeof(tb) == "Rect" and rawW > 10 and tb.Max.X > (rawW * 0.4) and tb.Max.X < (rawW - 12) then
 		rightOffset = (rawW - tb.Max.X) + 8
 	end
-	rightOffset = math.clamp(rightOffset, 16, math.max(16, math.floor(vs.X * 0.38)))
+	rightOffset = math.clamp(rightOffset, 16, math.max(16, math.floor(vs.X * 0.35)))
 
 	return UDim2.new(1, -rightOffset, 0, topY), btnSize
 end
@@ -504,6 +504,7 @@ local function refreshDockScale()
 	local minDim = math.min(vs.X, vs.Y)
 	local isMob = UserInputService.TouchEnabled or (minDim > 0 and minDim < 600)
 	csDockScale.Scale = isMob and math.clamp(minDim / 460, 0.72, 0.95) or 1
+	csDock.Position = isMob and UDim2.new(1, 16, 1, -140) or UDim2.new(1, 16, 1, -16)
 end
 refreshDockScale()
 trackConn(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refreshDockScale))
@@ -3604,13 +3605,21 @@ function RunAnimationsPack()
             end
 
             function updateAnimVirtualList(force)
-                local y = scrollFrame.CanvasPosition.Y
+                local total = #currentFilteredData
+                if total == 0 then
+                    lastStartIdx, lastEndIdx = -1, -1
+                    for i = 1, #animPool do
+                        animPool[i].card.Visible = false
+                    end
+                    return
+                end
+                local y = math.max(0, scrollFrame.CanvasPosition.Y)
                 local sc = (animScale and animScale.Scale > 0) and animScale.Scale or 1
-                local viewport = scrollFrame.AbsoluteWindowSize.Y / sc
-                if viewport <= 0 then viewport = 300 end
+                local viewport = math.max(240, scrollFrame.AbsoluteWindowSize.Y / sc)
 
-                local startIndex = math.max(1, math.floor(y / ITEM_H) + 1)
-                local endIndex = math.min(#currentFilteredData, startIndex + math.ceil(viewport / ITEM_H) + 1)
+                local rawStart = math.floor(y / ITEM_H) + 1
+                local startIndex = math.clamp(rawStart - 4, 1, total)
+                local endIndex = math.min(total, rawStart + math.ceil(viewport / ITEM_H) + 10)
 
                 if not force and startIndex == lastStartIdx and endIndex == lastEndIdx then
                     return
@@ -4864,13 +4873,21 @@ local function RunUGCEmotes()
 	end
 
 	function updateVirtualList(force)
-		local y = scroll.CanvasPosition.Y
+		local total = #currentSorted
+		if total == 0 then
+			lastStartIdx, lastEndIdx = -1, -1
+			for i = 1, #ugcPool do
+				ugcPool[i].btn.Visible = false
+			end
+			return
+		end
+		local y = math.max(0, scroll.CanvasPosition.Y)
 		local sc = (ugcScale and ugcScale.Scale > 0) and ugcScale.Scale or 1
-		local viewport = scroll.AbsoluteWindowSize.Y / sc
-		if viewport <= 0 then viewport = 240 end
+		local viewport = math.max(240, scroll.AbsoluteWindowSize.Y / sc)
 
-		local startIndex = math.max(1, math.floor(y / ITEM_H) + 1)
-		local endIndex = math.min(#currentSorted, startIndex + math.ceil(viewport / ITEM_H) + 1)
+		local rawStart = math.floor(y / ITEM_H) + 1
+		local startIndex = math.clamp(rawStart - 4, 1, total)
+		local endIndex = math.min(total, rawStart + math.ceil(viewport / ITEM_H) + 10)
 
 		if not force and startIndex == lastStartIdx and endIndex == lastEndIdx then
 			return
