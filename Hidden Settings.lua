@@ -60,6 +60,71 @@ local function csHttpGet(url)
 	return nil
 end
 
+--// exact pre-resolved Novoline Fluent sprites (0ms load, zero HTTP delay)
+_G.CleanShell_MoltoSprites = _G.CleanShell_MoltoSprites or {}
+_G.CleanShell_MoltoSprites["star-24-filled"]         = { "rbxassetid://82133411511278", Vector2.new(200, 475), Vector2.new(24, 24) }
+_G.CleanShell_MoltoSprites["search-24-filled"]       = { "rbxassetid://98811228165688", Vector2.new(650, 150), Vector2.new(24, 24) }
+_G.CleanShell_MoltoSprites["copy-24-filled"]         = { "rbxassetid://114216721090112", Vector2.new(750, 275), Vector2.new(24, 24) }
+_G.CleanShell_MoltoSprites["chevron-down-24-filled"] = { "rbxassetid://74041490113793", Vector2.new(775, 400), Vector2.new(24, 24) }
+_G.CleanShell_MoltoSprites["stop-24-filled"]         = { "rbxassetid://82133411511278", Vector2.new(625, 200), Vector2.new(24, 24) }
+_G.CleanShell_MoltoSprites["emoji-laugh-24-filled"]    = { "rbxassetid://114798289658154", Vector2.new(975, 525), Vector2.new(24, 24) }
+_G.CleanShell_MoltoSprites["person-walking-24-filled"] = { "rbxassetid://127226716834487", Vector2.new(675, 225), Vector2.new(24, 24) }
+_G.CleanShell_MoltoSprites["run-24-filled"]            = { "rbxassetid://98811228165688", Vector2.new(125, 475), Vector2.new(24, 24) }
+
+task.spawn(function()
+	local cp = getService("ContentProvider")
+	if cp then
+		pcall(cp.PreloadAsync, cp, {
+			"rbxassetid://82133411511278",
+			"rbxassetid://98811228165688",
+			"rbxassetid://114216721090112",
+			"rbxassetid://74041490113793",
+			"rbxassetid://114798289658154",
+			"rbxassetid://127226716834487",
+		})
+	end
+end)
+
+local function csApplyMoltoSprite(img, s)
+	if not img or not img.Parent or not s then return end
+	if type(s[1]) == "string" and s[1] ~= "" then
+		local g = img:FindFirstChild("NvGlyph")
+		if g then g.Visible = false end
+		img.Image = s[1]
+		img.ImageRectOffset = s[2] or Vector2.zero
+		img.ImageRectSize = s[3] or Vector2.zero
+	elseif s[4] then
+		img.Image = ""
+		img.ImageRectOffset = Vector2.zero
+		img.ImageRectSize = Vector2.zero
+		local g = img:FindFirstChild("NvGlyph")
+		if not g then
+			g = Instance.new("TextLabel")
+			g.Name = "NvGlyph"
+			g.BackgroundTransparency = 1
+			g.BorderSizePixel = 0
+			g.AnchorPoint = Vector2.new(0.5, 0.5)
+			g.Position = UDim2.fromScale(0.5, 0.5)
+			g.Size = UDim2.fromScale(1, 1)
+			g.TextScaled = true
+			g.Text = ""
+			g.ZIndex = img.ZIndex
+			local function sync()
+				g.TextColor3 = img.ImageColor3
+				g.TextTransparency = img.ImageTransparency
+			end
+			img:GetPropertyChangedSignal("ImageColor3"):Connect(sync)
+			img:GetPropertyChangedSignal("ImageTransparency"):Connect(sync)
+			img:GetPropertyChangedSignal("ZIndex"):Connect(function() g.ZIndex = img.ZIndex end)
+			sync()
+			g.Parent = img
+		end
+		if g.FontFace ~= s[4] then g.FontFace = s[4] end
+		if g.Text ~= s[5] then g.Text = s[5] end
+		g.Visible = true
+	end
+end
+
 local function csGetMoltoSprites(names, onReady)
 	local sprites = _G.CleanShell_MoltoSprites or {}
 	_G.CleanShell_MoltoSprites = sprites
@@ -85,32 +150,39 @@ local function csGetMoltoSprites(names, onReady)
 		end
 		if #stillMissing > 0 then
 			_G.CleanShell_MoltoLoading = true
-			pcall(function()
-				local lib = _G.CleanShell_MoltoLib
-				if not lib then
-					local body = csHttpGet("https://molto.pages.dev/source.lua")
-					local fn = body and loadstring(body)
-					local ok, loaded = fn and pcall(fn)
-					if ok and type(loaded) == "table" and type(loaded.GetAsset) == "function" then
-						lib = loaded
-						_G.CleanShell_MoltoLib = lib
-					end
-				end
-				if lib then
-					pcall(lib.PreloadAsync, stillMissing, "fluent")
-					for _, n in ipairs(stillMissing) do
-						local aOk, a = pcall(lib.GetAsset, n, "fluent")
-						if aOk and type(a) == "table" and type(a.Url) == "string" and a.Url ~= "" then
-							sprites[n] = { a.Url, a.ImageRectOffset or Vector2.zero, a.ImageRectSize or Vector2.zero }
+			for attempt = 1, 3 do
+				pcall(function()
+					local lib = _G.CleanShell_MoltoLib
+					if not lib then
+						local body = csHttpGet("https://molto.pages.dev/source.lua")
+						local fn = body and loadstring(body)
+						local ok, loaded = fn and pcall(fn)
+						if ok and type(loaded) == "table" and type(loaded.GetAsset) == "function" then
+							lib = loaded
+							_G.CleanShell_MoltoLib = lib
 						end
 					end
-				end
-			end)
+					if lib then
+						pcall(lib.PreloadAsync, stillMissing, "fluent")
+						for _, n in ipairs(stillMissing) do
+							local aOk, a = pcall(lib.GetAsset, n, "fluent")
+							if aOk and type(a) == "table" and type(a.Url) == "string" and a.Url ~= "" then
+								sprites[n] = { a.Url, a.ImageRectOffset or Vector2.zero, a.ImageRectSize or Vector2.zero }
+							end
+						end
+					end
+				end)
+				if _G.CleanShell_MoltoLib or attempt == 3 then break end
+				task.wait(attempt * 1.2)
+			end
 			_G.CleanShell_MoltoLoading = false
 		end
 		if onReady then onReady(sprites) end
 	end)
 end
+
+--// pre-warm Molto filled icons in background so star/search/stop icons are ready immediately
+csGetMoltoSprites({ "search-24-filled", "star-24-filled", "copy-24-filled", "chevron-down-24-filled", "stop-24-filled" })
 
 --// boot guards — executor may fire before the player exists
 local player = Players.LocalPlayer
@@ -157,18 +229,28 @@ local TEXT_MAIN    = Color3.fromRGB(244, 244, 248)
 --// topbar metrics & responsive mobile scaling
 local TOPBAR = 44
 local function csGetViewportSize()
+	if gui and gui.AbsoluteSize.X > 10 and gui.AbsoluteSize.Y > 10 then
+		return gui.AbsoluteSize
+	end
 	local cam = workspace.CurrentCamera
 	if cam and cam.ViewportSize.X > 10 and cam.ViewportSize.Y > 10 then
 		return cam.ViewportSize
-	end
-	if gui and gui.AbsoluteSize.X > 10 and gui.AbsoluteSize.Y > 10 then
-		return gui.AbsoluteSize
 	end
 	return Vector2.new(800, 400)
 end
 
 local function csGetResponsiveScale(baseW, baseH)
 	local vs = csGetViewportSize()
+	local minDim = math.min(vs.X, vs.Y)
+	local isPhone = minDim > 0 and (minDim < 600 or (UserInputService.TouchEnabled and minDim < 650))
+	local isTablet = UserInputService.TouchEnabled and minDim >= 650
+	if isPhone then
+		local s = math.min(0.86, (vs.X * 0.86) / baseW, (vs.Y * 0.74) / baseH)
+		return math.clamp(s, 0.42, 0.86)
+	elseif isTablet then
+		local s = math.min(1, (vs.X * 0.88) / baseW, (vs.Y * 0.82) / baseH)
+		return math.clamp(s, 0.65, 1)
+	end
 	local s = math.min(1, (vs.X - 24) / baseW, (vs.Y - 24) / baseH)
 	return math.clamp(s, 0.55, 1)
 end
@@ -177,38 +259,169 @@ local function csAttachResponsiveScale(frame, baseW, baseH, screenGuiRef, scaleI
 	local sc = scaleInst or Instance.new("UIScale", frame)
 	local function refresh()
 		if frame and frame.Parent then
-			sc.Scale = csGetResponsiveScale(baseW, baseH)
+			local zoom = frame:GetAttribute("CS_UserZoom") or 1
+			local newScale = csGetResponsiveScale(baseW, baseH) * zoom
+			sc.Scale = newScale
+			-- Keep dragged panel inside visible bounds across phone rotations / resizes
+			local vs = csGetViewportSize()
+			local halfW = (baseW * newScale) * 0.5
+			local halfH = (baseH * newScale) * 0.5
+			local p = frame.Position
+			local cx = p.X.Scale * vs.X + p.X.Offset
+			local cy = p.Y.Scale * vs.Y + p.Y.Offset
+			local minX = math.min(vs.X * 0.5, halfW + 8)
+			local maxX = math.max(vs.X * 0.5, vs.X - halfW - 8)
+			local minY = math.min(vs.Y * 0.5, halfH + 8)
+			local maxY = math.max(vs.Y * 0.5, vs.Y - halfH - 8)
+			local clampedX = math.clamp(cx, minX, maxX)
+			local clampedY = math.clamp(cy, minY, maxY)
+			if math.abs(clampedX - cx) > 1 or math.abs(clampedY - cy) > 1 then
+				frame.Position = UDim2.new(p.X.Scale, p.X.Offset + (clampedX - cx), p.Y.Scale, p.Y.Offset + (clampedY - cy))
+			end
 		end
 	end
 	refresh()
 	if screenGuiRef then
 		trackConn(screenGuiRef:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh))
 	end
-	local cam = workspace.CurrentCamera
-	if cam then
-		trackConn(cam:GetPropertyChangedSignal("ViewportSize"):Connect(refresh))
+	local camConn = nil
+	local function bindCam()
+		if camConn then camConn:Disconnect() camConn = nil end
+		local cam = workspace.CurrentCamera
+		if cam then
+			camConn = trackConn(cam:GetPropertyChangedSignal("ViewportSize"):Connect(refresh))
+		end
 	end
+	bindCam()
+	trackConn(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCam))
 	task.defer(refresh)
 	return sc
 end
 
+local _csActiveResize = nil
+trackConn(UserInputService.InputChanged:Connect(function(input)
+	local r = _csActiveResize
+	if not r then return end
+	if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then
+		return
+	end
+	local dx = input.Position.X - r.startMouse.X
+	local dy = input.Position.Y - r.startMouse.Y
+	local sc = (r.scaleInst and r.scaleInst.Scale > 0) and r.scaleInst.Scale or 1
+
+	if r.mode == "scale" then
+		local baseSc = csGetResponsiveScale(r.baseW, r.baseH)
+		local deltaZ = math.max(dx / (r.baseW * baseSc), dy / (r.baseH * baseSc))
+		if dx < 0 and dy < 0 then
+			deltaZ = math.min(dx / (r.baseW * baseSc), dy / (r.baseH * baseSc))
+		end
+		local newZoom = math.clamp(r.startZoom + deltaZ, 0.55, 1.45)
+		r.frame:SetAttribute("CS_UserZoom", newZoom)
+		if r.scaleInst then
+			r.scaleInst.Scale = baseSc * newZoom
+		end
+	else
+		local nw = math.clamp(r.startW + (dx / sc), r.minW, r.maxW)
+		local nh = math.clamp(r.startH + (dy / sc), r.minH, r.maxH)
+		local adw = nw - r.startW
+		local adh = nh - r.startH
+		r.frame.Size = UDim2.fromOffset(math.floor(nw + 0.5), math.floor(nh + 0.5))
+		r.frame.Position = UDim2.new(
+			r.startPos.X.Scale, r.startPos.X.Offset + (adw * sc) * 0.5,
+			r.startPos.Y.Scale, r.startPos.Y.Offset + (adh * sc) * 0.5
+		)
+	end
+end))
+
+trackConn(UserInputService.InputEnded:Connect(function(input)
+	local r = _csActiveResize
+	if r and (input == r.input or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+		_csActiveResize = nil
+		_G.CleanShell_Resizing = false
+	end
+end))
+
+local function csAttachResizable(frame, baseW, baseH, scaleInst, opts)
+	opts = opts or {}
+	local mode = opts.mode or "size"
+	local minW = opts.minW or 210
+	local maxW = opts.maxW or 480
+	local minH = opts.minH or 240
+	local maxH = opts.maxH or 680
+
+	local corner = Instance.new("TextButton")
+	corner.Name = "ResizeCorner"
+	corner.Size = UDim2.fromOffset(30, 30)
+	corner.AnchorPoint = Vector2.new(1, 1)
+	corner.Position = UDim2.fromScale(1, 1)
+	corner.BackgroundTransparency = 1
+	corner.BorderSizePixel = 0
+	corner.AutoButtonColor = false
+	corner.Text = ""
+	corner.ZIndex = 60
+	corner.Parent = frame
+
+	local lastTap = 0
+
+	corner.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		local now = os.clock()
+		if (now - lastTap) < 0.3 then
+			lastTap = 0
+			if mode == "scale" then
+				frame:SetAttribute("CS_UserZoom", 1)
+				if scaleInst then
+					scaleInst.Scale = csGetResponsiveScale(baseW, baseH)
+				end
+			else
+				frame.Size = UDim2.fromOffset(baseW, baseH)
+			end
+			return
+		end
+		lastTap = now
+		_G.CleanShell_Resizing = true
+		_csActiveResize = {
+			input = input,
+			frame = frame,
+			baseW = baseW,
+			baseH = baseH,
+			scaleInst = scaleInst,
+			mode = mode,
+			minW = minW,
+			maxW = maxW,
+			minH = minH,
+			maxH = maxH,
+			startMouse = Vector2.new(input.Position.X, input.Position.Y),
+			startW = frame.Size.X.Offset > 0 and frame.Size.X.Offset or baseW,
+			startH = frame.Size.Y.Offset > 0 and frame.Size.Y.Offset or baseH,
+			startPos = frame.Position,
+			startZoom = frame:GetAttribute("CS_UserZoom") or 1,
+		}
+	end)
+end
+
 local function getTopbarMetrics()
 	local vs = csGetViewportSize()
-	local isMobile = UserInputService.TouchEnabled or (vs.Y > 0 and vs.Y < 500)
-	local btnSize = isMobile and 38 or TOPBAR
+	local minDim = math.min(vs.X, vs.Y)
+	local isPhone = UserInputService.TouchEnabled or (minDim > 0 and minDim < 500)
+	local btnSize = isPhone and 38 or TOPBAR
 	local inset = GuiService:GetGuiInset()
 	local topY = (inset.Y >= (btnSize + 4))
 		and (inset.Y - btnSize - 2)
 		or 8
 
-	local rightOffset = isMobile and 64 or 20
+	local rightOffset = isPhone and 58 or 20
 	local ok, tb = pcall(function()
 		return GuiService.TopbarInset
 	end)
-	if ok and typeof(tb) == "Rect" and vs.X > 10 and tb.Max.X > (vs.X * 0.4) and tb.Max.X < vs.X then
-		rightOffset = (vs.X - tb.Max.X) + 8
+	local cam = workspace.CurrentCamera
+	local rawW = (cam and cam.ViewportSize.X > 10) and cam.ViewportSize.X or vs.X
+	if ok and typeof(tb) == "Rect" and rawW > 10 and tb.Max.X > (rawW * 0.4) and tb.Max.X < rawW then
+		rightOffset = (rawW - tb.Max.X) + 8
 	end
-	rightOffset = math.clamp(rightOffset, 16, math.max(16, math.floor(vs.X * 0.4)))
+	rightOffset = math.clamp(rightOffset, 16, math.max(16, math.floor(vs.X * 0.38)))
 
 	return UDim2.new(1, -rightOffset, 0, topY), btnSize
 end
@@ -267,6 +480,142 @@ gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 csProtectGui(gui)
 
+--// bottom-right minimized tab dock (Novoline pill style)
+local csDock = Instance.new("Frame")
+csDock.Name = "MinimizedDock"
+csDock.AnchorPoint = Vector2.new(1, 1)
+csDock.Position = UDim2.new(1, 16, 1, -16)
+csDock.Size = UDim2.fromOffset(0, 0)
+csDock.AutomaticSize = Enum.AutomaticSize.XY
+csDock.BackgroundTransparency = 1
+csDock.ZIndex = 45
+csDock.Parent = gui
+
+local csDockLayout = Instance.new("UIListLayout", csDock)
+csDockLayout.FillDirection = Enum.FillDirection.Vertical
+csDockLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+csDockLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+csDockLayout.SortOrder = Enum.SortOrder.LayoutOrder
+csDockLayout.Padding = UDim.new(0, 6)
+
+local csDockScale = Instance.new("UIScale", csDock)
+local function refreshDockScale()
+	local vs = csGetViewportSize()
+	local minDim = math.min(vs.X, vs.Y)
+	local isMob = UserInputService.TouchEnabled or (minDim > 0 and minDim < 600)
+	csDockScale.Scale = isMob and math.clamp(minDim / 460, 0.72, 0.95) or 1
+end
+refreshDockScale()
+trackConn(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refreshDockScale))
+
+local csDockPills = {}
+local csDockOrder = 0
+local function csSetTabMinimized(tabId, title, iconKey, isMin, onRestore)
+	local pill = csDockPills[tabId]
+	if not isMin then
+		if pill then
+			pill.Visible = false
+		end
+		return
+	end
+	if not pill then
+		csDockOrder = csDockOrder + 1
+		pill = Instance.new("TextButton")
+		pill.Name = "Dock_" .. tabId
+		pill.Size = UDim2.fromOffset(0, 32)
+		pill.AutomaticSize = Enum.AutomaticSize.X
+		pill.BackgroundColor3 = Color3.new(1, 1, 1)
+		pill.BackgroundTransparency = 0
+		pill.BorderSizePixel = 0
+		pill.AutoButtonColor = false
+		pill.Text = ""
+		pill.LayoutOrder = csDockOrder
+		pill.ZIndex = 46
+		pill.Parent = csDock
+		Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
+
+		local pGrad = Instance.new("UIGradient", pill)
+		pGrad.Rotation = 0
+		pGrad.Color = ColorSequence.new(Color3.fromRGB(10, 10, 12), Color3.fromRGB(24, 24, 27))
+		pGrad.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.08),
+			NumberSequenceKeypoint.new(0.7, 0.14),
+			NumberSequenceKeypoint.new(1, 0.36),
+		})
+
+		local pStroke = Instance.new("UIStroke", pill)
+		pStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		pStroke.Color = Color3.new(1, 1, 1)
+		pStroke.Thickness = 1
+		pStroke.Transparency = 0.86
+		pcall(function() pStroke.BorderStrokePosition = Enum.BorderStrokePosition.Inner end)
+
+		local pad = Instance.new("UIPadding", pill)
+		pad.PaddingLeft = UDim.new(0, 5)
+		pad.PaddingRight = UDim.new(0, 30)
+
+		local rowLayout = Instance.new("UIListLayout", pill)
+		rowLayout.FillDirection = Enum.FillDirection.Horizontal
+		rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+		rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		rowLayout.Padding = UDim.new(0, 8)
+
+		local badge = Instance.new("Frame")
+		badge.Size = UDim2.fromOffset(22, 22)
+		badge.BackgroundColor3 = Color3.new(1, 1, 1)
+		badge.BackgroundTransparency = 0.90
+		badge.BorderSizePixel = 0
+		badge.LayoutOrder = 1
+		badge.ZIndex = 47
+		badge.Parent = pill
+		Instance.new("UICorner", badge).CornerRadius = UDim.new(1, 0)
+
+		local ico = Instance.new("ImageLabel")
+		ico.AnchorPoint = Vector2.new(0.5, 0.5)
+		ico.Position = UDim2.fromScale(0.5, 0.5)
+		ico.Size = UDim2.fromOffset(13, 13)
+		ico.BackgroundTransparency = 1
+		ico.ImageColor3 = TEXT_MAIN
+		ico.ScaleType = Enum.ScaleType.Fit
+		ico.ZIndex = 48
+		ico.Parent = badge
+		local spr = _G.CleanShell_MoltoSprites and _G.CleanShell_MoltoSprites[iconKey]
+		if spr then
+			csApplyMoltoSprite(ico, spr)
+		end
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromOffset(0, 32)
+		lbl.AutomaticSize = Enum.AutomaticSize.X
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 12
+		lbl.TextColor3 = TEXT_MAIN
+		lbl.Text = title
+		lbl.LayoutOrder = 2
+		lbl.ZIndex = 47
+		lbl.Parent = pill
+
+		csDockPills[tabId] = pill
+	end
+
+	pill:SetAttribute("CS_HasRestore", true)
+	if not pill:GetAttribute("CS_Bound") then
+		pill:SetAttribute("CS_Bound", true)
+		pill.Activated:Connect(function()
+			pill.Visible = false
+			local fn = pill:GetAttribute("CS_TabId")
+			if _G.CleanShell_DockRestore and _G.CleanShell_DockRestore[fn] then
+				_G.CleanShell_DockRestore[fn]()
+			end
+		end)
+	end
+	pill:SetAttribute("CS_TabId", tabId)
+	_G.CleanShell_DockRestore = _G.CleanShell_DockRestore or {}
+	_G.CleanShell_DockRestore[tabId] = onRestore
+	pill.Visible = true
+end
+
 --// main panel (Novoline _nv_utilitySurface + panelKit glass)
 local NV_WHITE = Color3.new(1, 1, 1)
 local NV_ON_TRACK = Color3.fromRGB(242, 242, 244)
@@ -308,6 +657,7 @@ panelRim.Transparency = NumberSequence.new({
 local panelScale = Instance.new("UIScale")
 panelScale.Parent = panel
 csAttachResponsiveScale(panel, 280, 372, gui, panelScale)
+csAttachResizable(panel, 280, 372, panelScale, { mode = "scale" })
 
 --// header
 local header = Instance.new("TextLabel")
@@ -1803,7 +2153,8 @@ end
 	mPanel.BorderSizePixel = 0
 	mPanel.ClipsDescendants = true
 	mPanel.Parent = movementGui
-	csAttachResponsiveScale(mPanel, 280, 204, movementGui)
+	local mScale = csAttachResponsiveScale(mPanel, 280, 204, movementGui)
+	csAttachResizable(mPanel, 280, 204, mScale, { mode = "scale" })
 	Instance.new("UICorner", mPanel).CornerRadius = UDim.new(0, 28)
 
 	local mGrad = Instance.new("UIGradient", mPanel)
@@ -1956,6 +2307,9 @@ end
 
 	movementRow.Activated:Connect(function()
 		movementGui.Enabled = not movementGui.Enabled
+		if movementGui.Enabled then
+			csSetTabMinimized("Movement", "Movement", "run-24-filled", false)
+		end
 	end)
 end
 
@@ -1977,6 +2331,11 @@ do
 			CreateSlideToClose(mTargetBar, function()
 				if mTargetPanel and mTargetPanel.Parent then
 					mTargetPanel.Parent.Enabled = false
+					csSetTabMinimized("Movement", "Movement", "run-24-filled", true, function()
+						if mTargetPanel and mTargetPanel.Parent then
+							mTargetPanel.Parent.Enabled = true
+						end
+					end)
 				end
 			end, {
 				Width = 32,
@@ -2918,6 +3277,7 @@ function RunAnimationsPack()
                 Parent = screenGui
             })
             local animScale = csAttachResponsiveScale(mainFrame, 280, 420, screenGui)
+            csAttachResizable(mainFrame, 280, 420, animScale, { mode = "scale" })
             createCorner(mainFrame, 28)
 
             local mainGrad = createInstance("UIGradient", {
@@ -2949,6 +3309,9 @@ function RunAnimationsPack()
 
             CreateSlideToClose(topBar, function()
                 screenGui.Enabled = false
+                csSetTabMinimized("AnimPack", "Animation Pack", "person-walking-24-filled", true, function()
+                    screenGui.Enabled = true
+                end)
             end, {
                 Width = 32,
                 Height = 14,
@@ -3015,10 +3378,8 @@ function RunAnimationsPack()
             })
             csGetMoltoSprites({ "search-24-filled" }, function(sprites)
                 local s = sprites["search-24-filled"]
-                if s and searchIcon.Parent then
-                    searchIcon.Image = s[1]
-                    searchIcon.ImageRectOffset = s[2]
-                    searchIcon.ImageRectSize = s[3]
+                if s then
+                    csApplyMoltoSprite(searchIcon, s)
                 end
             end)
 
@@ -3080,6 +3441,10 @@ function RunAnimationsPack()
                 BackgroundTransparency = 1,
                 BorderSizePixel = 0,
                 ScrollBarThickness = 0,
+                ScrollBarImageTransparency = 1,
+                TopImage = "",
+                MidImage = "",
+                BottomImage = "",
                 ClipsDescendants = true,
                 CanvasSize = UDim2.new(0, 0, 0, 0),
                 Visible = isAlreadyLoaded,
@@ -3153,9 +3518,7 @@ function RunAnimationsPack()
             local function applyAnimStarIcon(img)
                 local s = _G.CleanShell_MoltoSprites and _G.CleanShell_MoltoSprites["star-24-filled"]
                 if s then
-                    img.Image = s[1]
-                    img.ImageRectOffset = s[2]
-                    img.ImageRectSize = s[3]
+                    csApplyMoltoSprite(img, s)
                 else
                     table.insert(animStarPending, img)
                 end
@@ -3163,13 +3526,20 @@ function RunAnimationsPack()
 
             csGetMoltoSprites({ "star-24-filled", "search-24-filled" }, function(sprites)
                 local s = sprites["star-24-filled"]
-                if s then
-                    for _, img in ipairs(animStarPending) do
-                        if img and img.Parent then
-                            img.Image = s[1]
-                            img.ImageRectOffset = s[2]
-                            img.ImageRectSize = s[3]
-                        end
+                for _, img in ipairs(animStarPending) do
+                    if s then
+                        csApplyMoltoSprite(img, s)
+                    elseif img and img.Parent then
+                        local g = img:FindFirstChild("NvGlyph") or Instance.new("TextLabel", img)
+                        g.Name = "NvGlyph"
+                        g.BackgroundTransparency = 1
+                        g.Size = UDim2.fromScale(1, 1)
+                        g.Font = Enum.Font.GothamBold
+                        g.TextScaled = true
+                        g.Text = "★"
+                        g.TextColor3 = img.ImageColor3
+                        g.ZIndex = img.ZIndex
+                        img:GetPropertyChangedSignal("ImageColor3"):Connect(function() g.TextColor3 = img.ImageColor3 end)
                     end
                 end
                 table.clear(animStarPending)
@@ -3205,7 +3575,7 @@ function RunAnimationsPack()
                     AnchorPoint = Vector2.new(1, 0.5),
                     Position = UDim2.new(1, -10, 0.5, 0),
                     BackgroundTransparency = 1,
-                    Image = "rbxassetid://10734966248",
+                    Image = "",
                     ImageColor3 = STAR_GRAY,
                     ScaleType = Enum.ScaleType.Fit,
                     ZIndex = 22,
@@ -3484,9 +3854,7 @@ local function RunUGCEmotes()
 	local function applyMoltoIcon(img, iconName, fallbackId)
 		local s = moltoSprites[iconName]
 		if s then
-			img.Image = s[1]
-			img.ImageRectOffset = s[2]
-			img.ImageRectSize = s[3]
+			csApplyMoltoSprite(img, s)
 			return
 		end
 		if fallbackId then
@@ -3498,10 +3866,19 @@ local function RunUGCEmotes()
 	csGetMoltoSprites({ "search-24-filled", "star-24-filled", "copy-24-filled", "chevron-down-24-filled", "stop-24-filled" }, function(sprites)
 		for _, entry in ipairs(moltoPending) do
 			local s = sprites[entry.name]
-			if s and entry.img and entry.img.Parent then
-				entry.img.Image = s[1]
-				entry.img.ImageRectOffset = s[2]
-				entry.img.ImageRectSize = s[3]
+			if s then
+				csApplyMoltoSprite(entry.img, s)
+			elseif entry.name == "star-24-filled" and entry.img and entry.img.Parent then
+				local g = entry.img:FindFirstChild("NvGlyph") or Instance.new("TextLabel", entry.img)
+				g.Name = "NvGlyph"
+				g.BackgroundTransparency = 1
+				g.Size = UDim2.fromScale(1, 1)
+				g.Font = Enum.Font.GothamBold
+				g.TextScaled = true
+				g.Text = "★"
+				g.TextColor3 = entry.img.ImageColor3
+				g.ZIndex = entry.img.ZIndex
+				entry.img:GetPropertyChangedSignal("ImageColor3"):Connect(function() g.TextColor3 = entry.img.ImageColor3 end)
 			end
 		end
 		table.clear(moltoPending)
@@ -3528,6 +3905,7 @@ local function RunUGCEmotes()
 	panel.ClipsDescendants = true
 	panel.Parent = ugcGui
 	local ugcScale = csAttachResponsiveScale(panel, PANEL_W, PANEL_H, ugcGui)
+	csAttachResizable(panel, PANEL_W, PANEL_H, ugcScale, { mode = "scale" })
 	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 28)
 
 	local panelGrad = Instance.new("UIGradient", panel)
@@ -3550,26 +3928,18 @@ local function RunUGCEmotes()
 		NumberSequenceKeypoint.new(1, 0.78),
 	})
 
-	-- Title bar (draggable)
+	-- Title bar (draggable, no text)
 	local abBar = Instance.new("Frame")
 	abBar.Name = "TitleBar"
-	abBar.Size = UDim2.new(1, 0, 0, 48)
+	abBar.Size = UDim2.new(1, 0, 0, 42)
 	abBar.BackgroundTransparency = 1
 	abBar.Parent = panel
 
-	local titleLbl = Instance.new("TextLabel")
-	titleLbl.Size = UDim2.new(1, -92, 1, 0)
-	titleLbl.Position = UDim2.new(0, 20, 0, 2)
-	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = Enum.Font.GothamBold
-	titleLbl.TextSize = 14
-	titleLbl.TextColor3 = TEXT_MAIN
-	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-	titleLbl.Text = "UGC Emotes"
-	titleLbl.Parent = abBar
-
 	CreateSlideToClose(abBar, function()
 		ugcGui.Enabled = false
+		csSetTabMinimized("UGCEmotes", "UGC Emotes", "emoji-laugh-24-filled", true, function()
+			ugcGui.Enabled = true
+		end)
 	end, {
 		Width = 32,
 		Height = 14,
@@ -3819,6 +4189,10 @@ local function RunUGCEmotes()
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
 	scroll.ScrollBarThickness = 0
+	scroll.ScrollBarImageTransparency = 1
+	scroll.TopImage = ""
+	scroll.MidImage = ""
+	scroll.BottomImage = ""
 	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 	scroll.ZIndex = 21
 	scroll.Parent = listCard
@@ -4463,7 +4837,7 @@ local function RunUGCEmotes()
 		starBtn.ScaleType = Enum.ScaleType.Fit
 		starBtn.ZIndex = 22
 		starBtn.Parent = btn
-		applyMoltoIcon(starBtn, "star-24-filled", "rbxassetid://10734966248")
+		applyMoltoIcon(starBtn, "star-24-filled")
 
 		local slot = { btn = btn, starBtn = starBtn, em = nil, idStr = nil }
 
@@ -4693,12 +5067,14 @@ local function RunUGCEmotes()
 end
 
 ugcEmotesRow.Activated:Connect(function()
+	csSetTabMinimized("UGCEmotes", "UGC Emotes", "emoji-laugh-24-filled", false)
 	if type(RunUGCEmotes) == "function" then
 		RunUGCEmotes()
 	end
 end)
 
 animPackRow.Activated:Connect(function()
+	csSetTabMinimized("AnimPack", "Animation Pack", "person-walking-24-filled", false)
 	if type(RunAnimationsPack) == "function" then
 		RunAnimationsPack()
 	end
@@ -5130,7 +5506,7 @@ local function setOpen(open)
 	if open == isOpen then return end
 	isOpen = open
 
-	local targetScale = csGetResponsiveScale(280, 372)
+	local targetScale = csGetResponsiveScale(280, 372) * (panel:GetAttribute("CS_UserZoom") or 1)
 	if open then
 		panel.Visible = true
 		panelScale.Scale = targetScale * 0.92
@@ -5167,7 +5543,7 @@ local dragStart = Vector2.zero
 local startPos = UDim2.new()
 
 panel.InputBegan:Connect(function(input)
-	if _G.CleanShell_SlidingCF then return end
+	if _G.CleanShell_SlidingCF or _G.CleanShell_Resizing then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1
 		or input.UserInputType == Enum.UserInputType.Touch then
 		dragging = true
