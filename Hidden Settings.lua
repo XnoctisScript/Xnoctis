@@ -2357,12 +2357,16 @@ end
 				dragging = true
 				dragStart = input.Position
 				startPos = mPanel.Position
-				input.Changed:Connect(function()
-					if input.UserInputState == Enum.UserInputState.End then dragging = false end
+				local endConn
+				endConn = input.Changed:Connect(function()
+					if input.UserInputState == Enum.UserInputState.End then
+						dragging = false
+						if endConn then endConn:Disconnect() end
+					end
 				end)
 			end
 		end)
-		UserInputService.InputChanged:Connect(function(input)
+		trackConn(UserInputService.InputChanged:Connect(function(input)
 			if not dragging or _G.SYNK_IsSlidingToClose then return end
 			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 				local delta = input.Position - dragStart
@@ -2370,7 +2374,7 @@ end
 					mPanel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 				end
 			end
-		end)
+		end))
 	end
 
 	local mGroup = Instance.new("Frame")
@@ -2492,7 +2496,7 @@ end
 				if not spinActive then return end
 				local char = LocalPlayer.Character
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				local hrp = char and (char:FindFirstChild("HumanoidRootPart") or (hum and hum.RootPart))
+				local hrp = char and ((hum and hum.RootPart) or char:FindFirstChild("HumanoidRootPart"))
 				if not hrp or not hum or hum.Health <= 0 then return end
 				if hum.AutoRotate then hum.AutoRotate = false end
 				local vel = hrp.AssemblyLinearVelocity
@@ -2661,7 +2665,7 @@ do
 			cfHeartbeat = trackConn(RunService.Stepped:Connect(function(_, dt)
 				local char = player.Character
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				local hrp = char and (char:FindFirstChild("HumanoidRootPart") or (hum and hum.RootPart))
+				local hrp = char and ((hum and hum.RootPart) or char:FindFirstChild("HumanoidRootPart"))
 				if not hrp or not hum or hum.Health <= 0 or hum.Sit then return end
 				local st = hum:GetState()
 				if st == Enum.HumanoidStateType.Climbing or st == Enum.HumanoidStateType.Seated or st == Enum.HumanoidStateType.PlatformStanding then
@@ -3563,12 +3567,16 @@ function RunAnimationsPack()
                         dragging = true
                         dragStart = input.Position
                         startPos = mainFrame.Position
-                        input.Changed:Connect(function()
-                            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                        local endConn
+                        endConn = input.Changed:Connect(function()
+                            if input.UserInputState == Enum.UserInputState.End then
+                                dragging = false
+                                if endConn then endConn:Disconnect() end
+                            end
                         end)
                     end
                 end)
-                UserInputService.InputChanged:Connect(function(input)
+                trackConn(UserInputService.InputChanged:Connect(function(input)
                     if not dragging or _G.SYNK_IsSlidingToClose then return end
                     if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
                         local delta = input.Position - dragStart
@@ -3576,7 +3584,7 @@ function RunAnimationsPack()
                             mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
                         end
                     end
-                end)
+                end))
             end
 
             local bodyFrame = createInstance("Frame", {
@@ -4201,12 +4209,16 @@ local function RunUGCEmotes()
 			dragging = true
 			dragStart = input.Position
 			startPos = panel.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then dragging = false end
+			local endConn
+			endConn = input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+					if endConn then endConn:Disconnect() end
+				end
 			end)
 		end
 	end)
-	UserInputService.InputChanged:Connect(function(input)
+	trackConn(UserInputService.InputChanged:Connect(function(input)
 		if not dragging or _G.SYNK_IsSlidingToClose then return end
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			local delta = input.Position - dragStart
@@ -4214,7 +4226,7 @@ local function RunUGCEmotes()
 				panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 			end
 		end
-	end)
+	end))
 
 	-- Body
 	local ugcBody = Instance.new("Frame")
@@ -4483,6 +4495,16 @@ local function RunUGCEmotes()
 		if currentAnimTrack then
 			pcall(function() currentAnimTrack:AdjustSpeed(emoteSpeed) end)
 		end
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local animator = hum and hum:FindFirstChildOfClass("Animator")
+		if animator and currentEmoteId then
+			for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+				if tr.Name == "UGCEmoteTrack" then
+					pcall(function() tr:AdjustSpeed(emoteSpeed) end)
+				end
+			end
+		end
 	end
 
 	local function updateSpeedFromX(x, info)
@@ -4586,33 +4608,63 @@ local function RunUGCEmotes()
 		stopAllEmotes()
 		currentEmoteId = tostring(emoteId)
 
+		-- Helper to bind & lock speed on a playing emote track (zero-polling, event-driven)
+		local function bindEmoteTrack(tr, reqId)
+			tr.Name = "UGCEmoteTrack"
+			tr.Priority = Enum.AnimationPriority.Action4
+			tr.Looped = true
+			pcall(function() tr:AdjustSpeed(emoteSpeed) end)
+			currentAnimTrack = tr
+			local spdConn
+			spdConn = tr:GetPropertyChangedSignal("Speed"):Connect(function()
+				if currentAnimTrack == tr and currentEmoteId == reqId and math.abs(tr.Speed - emoteSpeed) > 0.01 then
+					pcall(function() tr:AdjustSpeed(emoteSpeed) end)
+				end
+			end)
+			task.delay(0.05, function()
+				if currentAnimTrack == tr and currentEmoteId == reqId then
+					pcall(function() tr:AdjustSpeed(emoteSpeed) end)
+				end
+			end)
+			tr.Stopped:Connect(function()
+				if spdConn then spdConn:Disconnect() spdConn = nil end
+				if currentAnimTrack == tr then
+					currentAnimTrack = nil
+					currentEmoteId = nil
+				end
+			end)
+		end
+
 		-- Engine 1: Native PlayEmoteAndGetAnimTrackById
 		local track = nil
 		local numId = tonumber(emoteId)
+		local reqId = tostring(emoteId)
 		if numId and numId > 0 then
 			pcall(function()
 				track = hum:PlayEmoteAndGetAnimTrackById(numId)
 			end)
 		end
 
-		if track and typeof(track) == "Instance" and track:IsA("AnimationTrack") and track.Length > 0 then
-			track.Name = "UGCEmoteTrack"
-			track.Priority = Enum.AnimationPriority.Action4
-			track.Looped = true
-			track:AdjustSpeed(emoteSpeed)
-			currentAnimTrack = track
-			track.Stopped:Connect(function()
-				if currentAnimTrack == track then
-					currentAnimTrack = nil
-					currentEmoteId = nil
-				end
-			end)
-			return
+		if track and typeof(track) == "Instance" and track:IsA("AnimationTrack") then
+			if track.Length <= 0 then
+				local t0 = os.clock()
+				repeat task.wait(0.03) until track.Length > 0 or (os.clock() - t0) > 0.25 or currentEmoteId ~= reqId
+			end
+			if currentEmoteId ~= reqId then
+				pcall(function() track:Stop(0) end)
+				return
+			end
+			if track.Length > 0 then
+				bindEmoteTrack(track, reqId)
+				return
+			else
+				pcall(function() track:Stop(0) end)
+			end
 		end
 
 		-- Engine 2: Asset Tree Resolution via GetObjects & Animator Load
 		task.spawn(function()
-			local currentReqId = tostring(emoteId)
+			local currentReqId = reqId
 			local rawAnimId = resolveEmoteToAnimationId(emoteId)
 			local anim = Instance.new("Animation")
 			anim.Name = "UGCEmoteAnimation"
@@ -4625,23 +4677,23 @@ local function RunUGCEmotes()
 			end
 
 			if ok and loaded then
-				loaded.Name = "UGCEmoteTrack"
-				loaded.Priority = Enum.AnimationPriority.Action4
-				loaded.Looped = true
-				loaded:Play(0.1)
-				loaded:AdjustSpeed(emoteSpeed)
-				currentAnimTrack = loaded
-				loaded.Stopped:Connect(function()
-					if currentAnimTrack == loaded then
-						currentAnimTrack = nil
-						currentEmoteId = nil
-					end
-				end)
+				loaded:Play(0.1, 1, emoteSpeed)
+				bindEmoteTrack(loaded, currentReqId)
 			else
 				-- Engine 3: Fallback Native PlayEmote
 				currentEmoteId = currentReqId
 				pcall(function()
 					hum:PlayEmote(tostring(emoteName or emoteId))
+				end)
+				task.delay(0.1, function()
+					if currentEmoteId == currentReqId and animator then
+						for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+							if tr.Priority == Enum.AnimationPriority.Action or tr.Name == "Emote" or tr.Name == "UGCEmoteTrack" then
+								bindEmoteTrack(tr, currentReqId)
+								break
+							end
+						end
+					end
 				end)
 			end
 		end)
@@ -5168,57 +5220,74 @@ local function RunUGCEmotes()
 	end
 
 	local MAX_RESULTS = 150
+	local popToken = 0
 	function populateList(filter)
+		popToken = popToken + 1
+		local myPop = popToken
 		filter = filter and filter:lower() or ""
 
-		local favMatches = {}
-		local otherMatches = {}
-		local fCount, oCount = 0, 0
-		local strFind = string.find
+		local function runScan()
+			local favMatches = {}
+			local otherMatches = {}
+			local fCount, oCount = 0, 0
+			local strFind = string.find
+			local total = #allEmotes
+			local doYield = total > 3000
 
-		for i = 1, #allEmotes do
-			local em = allEmotes[i]
-			local idStr = em._idStr
-			local isFav = favEmotes[idStr] == true
-			if not favsOnly or isFav then
-				if filter == "" or strFind(em._lower, filter, 1, true) or strFind(idStr, filter, 1, true) then
-					if isFav then
-						fCount = fCount + 1
-						favMatches[fCount] = em
-					elseif oCount < MAX_RESULTS then
-						oCount = oCount + 1
-						otherMatches[oCount] = em
-						if not favsOnly and oCount >= MAX_RESULTS and fCount == 0 then
-							-- still scan favs only if needed; keep fast when no favs exist
-							if next(favEmotes) == nil then
-								break
+			for i = 1, total do
+				if popToken ~= myPop then return end
+				local em = allEmotes[i]
+				local idStr = em._idStr
+				local isFav = favEmotes[idStr] == true
+				if not favsOnly or isFav then
+					if filter == "" or strFind(em._lower, filter, 1, true) or strFind(idStr, filter, 1, true) then
+						if isFav then
+							fCount = fCount + 1
+							favMatches[fCount] = em
+						elseif oCount < MAX_RESULTS then
+							oCount = oCount + 1
+							otherMatches[oCount] = em
+							if not favsOnly and oCount >= MAX_RESULTS and fCount == 0 then
+								if next(favEmotes) == nil then
+									break
+								end
 							end
 						end
 					end
 				end
+				if doYield and i % 2500 == 0 then
+					task.wait()
+				end
 			end
+
+			if popToken ~= myPop then return end
+			local sorted = favMatches
+			for i = 1, oCount do
+				if fCount >= MAX_RESULTS then break end
+				fCount = fCount + 1
+				sorted[fCount] = otherMatches[i]
+			end
+
+			currentSorted = sorted
+			if not synkLoaded and total == 0 then
+				emptyLabel.Visible = true
+				emptyLabel.Text = "Loading emotes..."
+			elseif favsOnly and fCount == 0 then
+				emptyLabel.Visible = true
+				emptyLabel.Text = filter == "" and "No favourites yet. Tap the star on an emote to add it." or "No favourites match your search."
+			else
+				emptyLabel.Visible = false
+			end
+			scroll.CanvasSize = UDim2.new(0, 0, 0, fCount * ITEM_H)
+			scroll.CanvasPosition = Vector2.zero
+			updateVirtualList(true)
 		end
 
-		local sorted = favMatches
-		for i = 1, oCount do
-			if fCount >= MAX_RESULTS then break end
-			fCount = fCount + 1
-			sorted[fCount] = otherMatches[i]
-		end
-
-		currentSorted = sorted
-		if not synkLoaded and #allEmotes == 0 then
-			emptyLabel.Visible = true
-			emptyLabel.Text = "Loading emotes..."
-		elseif favsOnly and fCount == 0 then
-			emptyLabel.Visible = true
-			emptyLabel.Text = filter == "" and "No favourites yet. Tap the star on an emote to add it." or "No favourites match your search."
+		if #allEmotes > 3000 then
+			task.spawn(runScan)
 		else
-			emptyLabel.Visible = false
+			runScan()
 		end
-		scroll.CanvasSize = UDim2.new(0, 0, 0, fCount * ITEM_H)
-		scroll.CanvasPosition = Vector2.zero
-		updateVirtualList(true)
 	end
 
 	--// Fetch full SYNK EmoteSniper.json catalog in background (chunked, 0 frame drops)
