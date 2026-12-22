@@ -12,7 +12,8 @@ local function getService(name)
 	return nil
 end
 
-local Players = getService("Players")
+-- Parent comparisons require the original service identity.
+local Players = game:GetService("Players")
 local TweenService = getService("TweenService")
 local UserInputService = getService("UserInputService")
 local GuiService = getService("GuiService")
@@ -3145,17 +3146,21 @@ do
 	end
 
 	do
-		local lastCacheT = 0
-		trackConn(RunService.Heartbeat:Connect(function()
+		-- Spread cache refreshes across frames instead of scanning everyone at once.
+		local batch, cursor, nextScan = {}, 1, 0
+		trackConn(RunService.Heartbeat:Connect(function(dt)
 			local now = os.clock()
 			local interval = WeldIntent.active and 0.2 or 0.5
-			if now - lastCacheT < interval then return end
-			lastCacheT = now
-			local list = Players:GetPlayers()
-			for i = 1, #list do
-				local p = list[i]
+			if cursor > #batch then
+				if now < nextScan then return end
+				batch, cursor, nextScan = Players:GetPlayers(), 1, now + interval
+			end
+			local count = math.clamp(math.ceil(#batch * dt / interval), 1, 8)
+			for i = cursor, math.min(#batch, cursor + count - 1) do
+				local p = batch[i]
 				if p ~= LP then pcall(getBestWeldTargetCF, p, "torso") end
 			end
+			cursor += count
 		end))
 	end
 
@@ -3815,7 +3820,9 @@ do
 	pScroll.ScrollBarImageColor3 = NV_WHITE
 	pScroll.ScrollBarImageTransparency = 0.72
 	pScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-	pScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	pScroll.AutomaticCanvasSize = Enum.AutomaticSize.None
+	pScroll.ClipsDescendants = true
+	pScroll.Active = true
 	pScroll.ScrollingDirection = Enum.ScrollingDirection.Y
 	pScroll.ZIndex = 3
 	pScroll.Parent = pListCard
@@ -3831,7 +3838,7 @@ do
 	pLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	pLayout.Padding = UDim.new(0, 4)
 
-	-- Bottom 3-icon action bar (shown when another player is selected)
+	-- Bottom 4-icon action bar (shown when another player is selected)
 	local pActionBar = Instance.new("Frame")
 	pActionBar.Name = "ActionBar"
 	pActionBar.Size = UDim2.new(1, -28, 0, 48)
@@ -3841,7 +3848,7 @@ do
 	pActionBar.BackgroundTransparency = 0.955
 	pActionBar.BorderSizePixel = 0
 	pActionBar.Visible = false
-	pActionBar.ZIndex = 3
+	pActionBar.ZIndex = 8
 	pActionBar.Parent = pPanel
 	Instance.new("UICorner", pActionBar).CornerRadius = UDim.new(0, 14)
 
@@ -3873,6 +3880,7 @@ do
 			local isActive = (WeldIntent.active and WeldIntent.presetKey == mode and WeldIntent.target == selectedPlayer)
 			ab.button.BackgroundColor3 = NV_WHITE
 			ab.button.BackgroundTransparency = isActive and 0 or 0.94
+			ab.button.TextColor3 = isActive and NV_INK or NV_WHITE
 			ab.icon.ImageColor3 = isActive and NV_INK or Color3.fromRGB(215, 215, 222)
 		end
 	end
@@ -3880,14 +3888,14 @@ do
 	for i, def in ipairs(ACTION_DEFS) do
 		local abtn = Instance.new("TextButton")
 		abtn.Name = "Action_" .. def.mode
-		abtn.Size = UDim2.new(0, 55, 0, 36)
+		abtn.Size = UDim2.new(0, 50, 0, 40)
 		abtn.BackgroundColor3 = NV_WHITE
 		abtn.BackgroundTransparency = 0.94
 		abtn.BorderSizePixel = 0
 		abtn.AutoButtonColor = false
 		abtn.Text = ""
 		abtn.LayoutOrder = i
-		abtn.ZIndex = 4
+		abtn.ZIndex = 9
 		abtn.Parent = pActionBar
 		Instance.new("UICorner", abtn).CornerRadius = UDim.new(0, 10)
 
@@ -3898,14 +3906,25 @@ do
 		ico.BackgroundTransparency = 1
 		ico.ImageColor3 = Color3.fromRGB(215, 215, 222)
 		ico.ScaleType = Enum.ScaleType.Fit
-		ico.ZIndex = 5
+		ico.ZIndex = 10
 		ico.Parent = abtn
 
 		local spr = _G.CleanShell_MoltoSprites and _G.CleanShell_MoltoSprites[def.icon]
 		if spr then
 			csApplyMoltoSprite(ico, spr)
 		end
-
+		-- Keep controls readable even when an asset is unavailable.
+		abtn.TextSize = 12
+		abtn.Font = Enum.Font.GothamBold
+		abtn.TextColor3 = NV_WHITE
+		local caption = ({"Fire", "Sit", "Pack", "Kiss"})[i]
+		local function syncIcon()
+			local ready = ico.Image ~= "" and ico.IsLoaded
+			ico.Visible = ready
+			abtn.Text = ready and "" or caption
+		end
+		ico:GetPropertyChangedSignal("IsLoaded"):Connect(syncIcon)
+		syncIcon()
 		abtn.Activated:Connect(function()
 			if selectedPlayer and selectedPlayer ~= LP then
 				togglePlayerWeld(def.mode, selectedPlayer)
@@ -3917,24 +3936,29 @@ do
 
 	local function applySearchFilter()
 		local q = string.lower(pSearchBox.Text or "")
-		for plr, entry in pairs(playerButtons) do
-			if q == "" then
-				entry.button.Visible = true
-			else
-				local dn = string.lower(plr.DisplayName or "")
-				local un = string.lower(plr.Name or "")
-				entry.button.Visible = (string.find(dn, q, 1, true) ~= nil) or (string.find(un, q, 1, true) ~= nil)
-			end
+		local count = 0
+		for _, entry in pairs(playerButtons) do
+			local visible = q == "" or string.find(entry.dn, q, 1, true) ~= nil or string.find(entry.un, q, 1, true) ~= nil
+			entry.button.Visible = visible
+			if visible then count += 1 end
 		end
+		-- Logical offsets remain stable when UIScale changes.
+		pScroll.CanvasSize = UDim2.fromOffset(0, math.max(0, count * 42 - 4) + 12)
 	end
 
 	pSearchBox:GetPropertyChangedSignal("Text"):Connect(applySearchFilter)
 
+	local highlighted
 	local function updateSelectionVisuals()
-		for plr, entry in pairs(playerButtons) do
-			local isSel = (plr == selectedPlayer)
-			entry.button.BackgroundTransparency = isSel and 0.84 or 1
-			entry.stroke.Transparency = isSel and 0.72 or 1
+		local entry = playerButtons[selectedPlayer]
+		if highlighted and highlighted ~= entry then
+			highlighted.button.BackgroundTransparency = 1
+			highlighted.stroke.Transparency = 1
+		end
+		highlighted = entry
+		if entry then
+			entry.button.BackgroundTransparency = 0.84
+			entry.stroke.Transparency = 0.72
 		end
 		updateActionBarVisuals()
 	end
@@ -3945,10 +3969,10 @@ do
 			table.insert(list, plr)
 		end
 		table.sort(list, function(a, b)
-			local da = string.lower(a.DisplayName or a.Name)
-			local db = string.lower(b.DisplayName or b.Name)
+			local da = playerButtons[a].dn
+			local db = playerButtons[b].dn
 			if da ~= db then return da < db end
-			return string.lower(a.Name) < string.lower(b.Name)
+			return playerButtons[a].un < playerButtons[b].un
 		end)
 		for i, plr in ipairs(list) do
 			local entry = playerButtons[plr]
@@ -3958,7 +3982,7 @@ do
 		end
 	end
 
-	local function addPlayerEntry(plr)
+	local function addPlayerEntry(plr, batching)
 		if not plr or playerButtons[plr] then return end
 
 		local btn = Instance.new("TextButton")
@@ -4006,18 +4030,20 @@ do
 			updateSelectionVisuals()
 		end)
 
-		playerButtons[plr] = { button = btn, stroke = stroke, label = lbl }
+		playerButtons[plr] = { button = btn, stroke = stroke, label = lbl, dn = plr.DisplayName:lower(), un = plr.Name:lower() }
 		displayNameConns[plr] = plr:GetPropertyChangedSignal("DisplayName"):Connect(function()
 			if playerButtons[plr] and playerButtons[plr].label then
 				playerButtons[plr].label.Text = plr.DisplayName
+				playerButtons[plr].dn = plr.DisplayName:lower()
 				resortPlayers()
 				applySearchFilter()
 			end
 		end)
 
-		resortPlayers()
-		applySearchFilter()
-		updateSelectionVisuals()
+		if not batching then
+			resortPlayers()
+			applySearchFilter()
+		end
 	end
 
 	local function removePlayerEntry(plr)
@@ -4033,7 +4059,10 @@ do
 			if entry.button then entry.button:Destroy() end
 			playerButtons[plr] = nil
 		end
+		WeldLocationCache[plr.UserId] = nil
+		applySearchFilter()
 		if selectedPlayer == plr then
+			highlighted = nil
 			selectedPlayer = nil
 			_G.CleanShell_SelectedPlayer = nil
 			updateSelectionVisuals()
@@ -4054,8 +4083,10 @@ do
 	end)
 
 	for _, plr in ipairs(Players:GetPlayers()) do
-		addPlayerEntry(plr)
+		addPlayerEntry(plr, true)
 	end
+	resortPlayers()
+	applySearchFilter()
 	trackConn(Players.PlayerAdded:Connect(addPlayerEntry))
 	trackConn(Players.PlayerRemoving:Connect(removePlayerEntry))
 
@@ -5749,9 +5780,7 @@ local function RunUGCEmotes()
 	scroll.ZIndex = 21
 	scroll.Parent = listCard
 
-	local ugcListLayout = Instance.new("UIListLayout", scroll)
-	ugcListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	ugcListLayout.Padding = UDim.new(0, 0)
+	scroll.ClipsDescendants = true
 
 	--// SYNK UGC Emotes 3-Engine Playback Method
 	local currentAnimTrack = nil
@@ -6459,54 +6488,39 @@ local function RunUGCEmotes()
 		return slot
 	end
 
-	local renderToken = 0
+	-- Reuse only the rows near the viewport. Keep a stable slot per visible index.
 	function updateVirtualList(force)
-		renderToken = renderToken + 1
-		local myToken = renderToken
 		local total = #currentSorted
-		for i = 1, math.min(total, #ugcPool) do
-			local p = ugcPool[i]
+		local scale = math.max(ugcScale.Scale, 0.01)
+		local height = math.max(240, scroll.AbsoluteWindowSize.Y / scale)
+		local top = math.max(0, scroll.CanvasPosition.Y / scale)
+		local capacity = math.ceil(height / ITEM_H) + 9
+		local first = math.clamp(math.floor(top / ITEM_H) - 3, 1, math.max(1, total - capacity + 1))
+		local last = math.min(total, first + capacity - 1)
+		if not force and first == lastStartIdx and last == lastEndIdx then return end
+		lastStartIdx, lastEndIdx = first, last
+		for i = first, last do
+			local slot = (i - 1) % capacity + 1
+			local p = ugcPool[slot] or createUgcBtn()
+			ugcPool[slot] = p
 			local em = currentSorted[i]
-			local idStr = em._idStr or tostring(em.id)
-			p.em = em
-			p.idStr = idStr
-			p.btn.LayoutOrder = i
-			p.btn.Visible = true
-			p.btn.Text = em.name
-			p.starBtn.ImageColor3 = favEmotes[idStr] and STAR_GOLD or STAR_GRAY
+			if force or p.em ~= em or p.index ~= i then
+				p.em, p.index, p.idStr = em, i, em._idStr or tostring(em.id)
+				p.btn.Position = UDim2.fromOffset(0, (i - 1) * ITEM_H)
+				p.btn.Text = em.name
+				p.starBtn.ImageColor3 = favEmotes[p.idStr] and STAR_GOLD or STAR_GRAY
+				p.btn.Visible = true
+			end
 		end
-		for i = total + 1, #ugcPool do
+		for i = last - first + 2, #ugcPool do
 			local p = ugcPool[i]
-			p.em = nil
-			p.idStr = nil
+			p.em, p.idStr = nil, nil
 			p.btn.Visible = false
 		end
-		if total > #ugcPool then
-			task.spawn(function()
-				local created = 0
-				for i = #ugcPool + 1, total do
-					if renderToken ~= myToken or not scroll.Parent then return end
-					local p = ugcPool[i]
-					if not p then
-						p = createUgcBtn()
-						ugcPool[i] = p
-					end
-					local em = currentSorted[i]
-					local idStr = em._idStr or tostring(em.id)
-					p.em = em
-					p.idStr = idStr
-					p.btn.LayoutOrder = i
-					p.btn.Visible = true
-					p.btn.Text = em.name
-					p.starBtn.ImageColor3 = favEmotes[idStr] and STAR_GOLD or STAR_GRAY
-					created = created + 1
-					if created % 15 == 0 then
-						task.wait()
-					end
-				end
-			end)
-		end
 	end
+	scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function() updateVirtualList(false) end)
+	scroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(function() updateVirtualList(true) end)
+	ugcScale:GetPropertyChangedSignal("Scale"):Connect(function() updateVirtualList(true) end)
 
 	local synkLoaded = false
 	for _, em in ipairs(emotesList) do
