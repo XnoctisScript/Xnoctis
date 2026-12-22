@@ -70,6 +70,10 @@ _G.CleanShell_MoltoSprites["stop-24-filled"]         = { "rbxassetid://821334115
 _G.CleanShell_MoltoSprites["emoji-laugh-24-filled"]    = { "rbxassetid://114798289658154", Vector2.new(975, 525), Vector2.new(24, 24) }
 _G.CleanShell_MoltoSprites["person-walking-24-filled"] = { "rbxassetid://127226716834487", Vector2.new(675, 225), Vector2.new(24, 24) }
 _G.CleanShell_MoltoSprites["run-24-filled"]            = { "rbxassetid://98811228165688", Vector2.new(125, 475), Vector2.new(24, 24) }
+_G.CleanShell_MoltoSprites["fire-24-filled"]           = { "rbxassetid://82690228777015", Vector2.new(200, 225), Vector2.new(24, 24) }
+_G.CleanShell_MoltoSprites["couch-24-filled"]          = { "rbxassetid://114216721090112", Vector2.new(825, 225), Vector2.new(24, 24) }
+_G.CleanShell_MoltoSprites["backpack-24-filled"]       = { "rbxassetid://95972751519131", Vector2.new(75, 350), Vector2.new(24, 24) }
+_G.CleanShell_MoltoSprites["heart-24-filled"]          = { "rbxassetid://82690228777015", Vector2.new(700, 775), Vector2.new(24, 24) }
 
 task.spawn(function()
 	local cp = getService("ContentProvider")
@@ -81,6 +85,8 @@ task.spawn(function()
 			"rbxassetid://74041490113793",
 			"rbxassetid://114798289658154",
 			"rbxassetid://127226716834487",
+			"rbxassetid://82690228777015",
+			"rbxassetid://95972751519131",
 		})
 	end
 end)
@@ -181,8 +187,8 @@ local function csGetMoltoSprites(names, onReady)
 	end)
 end
 
---// pre-warm Molto filled icons in background so star/search/stop icons are ready immediately
-csGetMoltoSprites({ "search-24-filled", "star-24-filled", "copy-24-filled", "chevron-down-24-filled", "stop-24-filled" })
+--// pre-warm Molto filled icons in background so icons are ready immediately
+csGetMoltoSprites({ "search-24-filled", "star-24-filled", "copy-24-filled", "chevron-down-24-filled", "stop-24-filled", "couch-24-filled", "backpack-24-filled", "heart-24-filled", "fire-24-filled" })
 
 --// hidden settings folder persistence (resize + toggles, survives .rj / re-execute)
 local HS_DIR  = "hidden settings"
@@ -194,11 +200,10 @@ local _hsIsFolder  = isfolder or (getgenv and getgenv().isfolder)
 local _hsMakeFolder = makefolder or (getgenv and getgenv().makefolder)
 
 local csConfig = {
-	resize = { Settings = 1, Movement = 1, AnimPack = 1, UGCEmotes = 1 },
+	resize = { Settings = 1, Movement = 1, Player = 1, AnimPack = 1, UGCEmotes = 1 },
 	toggles = {
 		TPTool = false,
 		InfJump = false,
-		AntiVCB = false,
 		Baseplate = false,
 		Sneak = false,
 		Glitch = false,
@@ -228,8 +233,8 @@ if _hsIsFile and _hsReadFile and _hsIsFile(HS_FILE) then
 			if type(decoded.toggles) == "table" then
 				for k, v in pairs(decoded.toggles) do
 					if k == "CFrameSpeed" and type(v) == "number" then
-						csConfig.toggles.CFrameSpeed = math.clamp(v, 0.2, 8.0)
-					elseif type(v) == "boolean" then
+						csConfig.toggles.CFrameSpeed = math.clamp(v, 0.2, 18.0)
+					elseif k ~= "AntiVCB" and type(v) == "boolean" then
 						csConfig.toggles[k] = v
 					end
 				end
@@ -561,7 +566,7 @@ for _, container in ipairs({ uiContainer, coreGuiRef, playerGui }) do
 	if container then
 		pcall(function()
 			for _, child in ipairs(container:GetChildren()) do
-				if child:IsA("ScreenGui") and (child.Name == "CleanShell" or child.Name == "CleanShellDock" or child.Name == "UGCEmotesGui" or child.Name == "AnimationsPackGui" or child.Name == "MovementGui") then
+				if child:IsA("ScreenGui") and (child.Name == "CleanShell" or child.Name == "CleanShellDock" or child.Name == "UGCEmotesGui" or child.Name == "AnimationsPackGui" or child.Name == "MovementGui" or child.Name == "PlayerPanelGui") then
 					child:Destroy()
 				end
 			end
@@ -736,7 +741,7 @@ local panel = Instance.new("Frame")
 panel.Name = "Panel"
 panel.AnchorPoint = Vector2.new(0.5, 0.5)
 panel.Position = UDim2.fromScale(0.5, 0.5)
-panel.Size = UDim2.fromOffset(280, 372)
+panel.Size = UDim2.fromOffset(280, 416)
 panel.BackgroundColor3 = NV_WHITE
 panel.BackgroundTransparency = 0
 panel.BorderSizePixel = 0
@@ -767,8 +772,8 @@ panelRim.Transparency = NumberSequence.new({
 
 local panelScale = Instance.new("UIScale")
 panelScale.Parent = panel
-csAttachResponsiveScale(panel, 280, 372, gui, panelScale)
-csAttachResizable(panel, 280, 372, panelScale, { mode = "scale", saveKey = "Settings" })
+csAttachResponsiveScale(panel, 280, 416, gui, panelScale)
+csAttachResizable(panel, 280, 416, panelScale, { mode = "scale", saveKey = "Settings" })
 
 --// header
 local header = Instance.new("TextLabel")
@@ -787,7 +792,7 @@ header.Parent = panel
 --// grouped glass card for all rows
 local groupCard = Instance.new("Frame")
 groupCard.Name = "GroupCard"
-groupCard.Size = UDim2.new(1, -28, 0, 308)
+groupCard.Size = UDim2.new(1, -28, 0, 352)
 groupCard.Position = UDim2.new(0, 14, 0, 50)
 groupCard.BackgroundColor3 = NV_WHITE
 groupCard.BackgroundTransparency = 0.955
@@ -802,7 +807,7 @@ local function addRowDivider() end
 local row = Instance.new("TextButton")
 row.Name = "BaseplateRow"
 row.Size = UDim2.new(1, 0, 0, 44)
-row.Position = UDim2.new(0, 0, 0, 264)
+row.Position = UDim2.new(0, 0, 0, 308)
 row.BackgroundTransparency = 1
 row.BorderSizePixel = 0
 row.AutoButtonColor = false
@@ -1025,7 +1030,7 @@ row.Activated:Connect(function()
 end)
 
 --// helper to build action rows in the groupCard
-local function createActionRow(name, labelText, posY, hasDivider)
+local function createActionRow(name, labelText, posY, hasDivider, badgeText)
 	local btn = Instance.new("TextButton")
 	btn.Name = name
 	btn.Size = UDim2.new(1, 0, 0, 44)
@@ -1064,7 +1069,7 @@ local function createActionRow(name, labelText, posY, hasDivider)
 	badge.Font = Enum.Font.GothamBold
 	badge.TextSize = 11.5
 	badge.TextColor3 = TEXT_MAIN
-	badge.Text = "Open"
+	badge.Text = badgeText or "Open"
 	badge.ZIndex = 3
 	badge.Parent = btn
 
@@ -1171,6 +1176,7 @@ end
 local ugcEmotesRow = createActionRow("UGCEmotesRow", "UGC Emotes", 88, true)
 local animPackRow = createActionRow("AnimPackRow", "Animation Pack", 132, true)
 local movementRow = createActionRow("MovementRow", "Movement", 176, true)
+local playerRow = createActionRow("PlayerRow", "Player", 220, true)
 
 --// Anti-VCB (exact RunAntiVCB from SYNK.lua)
 local antiVcbStarted = false
@@ -1319,23 +1325,18 @@ local function RunAntiVCB()
     end)
 end
 
-local _, setAntiVcbVisual = createToggleRow("AntiVCBRow", "Anti-VCB", 220, function(nextState)
-	if not nextState then
-		return false
+local antiVcbRow = createActionRow("AntiVCBRow", "Anti-VCB", 264, true, "Run")
+antiVcbRow.Activated:Connect(function()
+	if antiVcbStarted then
+		return
 	end
-	csConfig.toggles.AntiVCB = true
-	csSaveConfig(true)
-	if not antiVcbStarted then
-		antiVcbStarted = true
-		RunAntiVCB()
-	end
-	return true
-end)
-if csConfig.toggles.AntiVCB == true then
 	antiVcbStarted = true
-	setAntiVcbVisual(true)
+	local badge = antiVcbRow:FindFirstChild("Badge")
+	if badge then
+		badge.Text = "Active"
+	end
 	RunAntiVCB()
-end
+end)
 
 --// TP Tool (inventory tool toggle, mobile + PC, SYNK teleport physics)
 local tpToolEnabled = false
@@ -1707,19 +1708,25 @@ function InitSneakEngine()
             _G_SneakState.baseplateFollowConn:Disconnect()
             _G_SneakState.baseplateFollowConn = nil
         end
+        local _bpChar, _bpHrp = nil, nil
         _G_SneakState.baseplateFollowConn = RunService.Heartbeat:Connect(function()
             if not _G_SneakState.isUnderground or _G_SneakState.isTweening then return end
             local c = LocalPlayer.Character
-            local hrp = c and c:FindFirstChild("HumanoidRootPart")
+            if c ~= _bpChar or not _bpHrp or not _bpHrp.Parent then
+                _bpChar = c
+                _bpHrp = c and c:FindFirstChild("HumanoidRootPart")
+            end
+            local hrp = _bpHrp
             local bp = _G_SneakState.secondBaseplate
             if not bp or not bp.Parent then
                 bp = ensureBaseplate()
             end
             if hrp and bp and bp.Parent then
-                local dx = hrp.Position.X - bp.Position.X
-                local dz = hrp.Position.Z - bp.Position.Z
+                local hp, bpp = hrp.Position, bp.Position
+                local dx = hp.X - bpp.X
+                local dz = hp.Z - bpp.Z
                 if (dx * dx + dz * dz) > 400 then
-                    bp.Position = Vector3.new(hrp.Position.X, -6, hrp.Position.Z)
+                    bp.Position = Vector3.new(hp.X, -6, hp.Z)
                 end
             end
         end)
@@ -2209,14 +2216,19 @@ function ToggleGlitch(state)
         end
 
         -- Keep camera smoothly locked onto the character's un-glitched world position
+        local _gCamChar, _gCamHrp = nil, nil
+        local _gCamUp = Vector3.new(0, 1.5, 0)
         _G_GlitchState.camConn = RunService.RenderStepped:Connect(function()
             if not _G_GlitchState.glitchActive then return end
             local currentChar = LocalPlayer.Character
-            local currentHrp = currentChar and currentChar:FindFirstChild("HumanoidRootPart")
+            if currentChar ~= _gCamChar or not _gCamHrp or not _gCamHrp.Parent then
+                _gCamChar = currentChar
+                _gCamHrp = currentChar and currentChar:FindFirstChild("HumanoidRootPart")
+            end
             local currentAnchor = _G_GlitchState.camAnchor
-            if currentHrp and currentAnchor and currentAnchor.Parent then
+            if _gCamHrp and currentAnchor and currentAnchor.Parent then
                 local offset = _G_GlitchState.appliedOffset or Vector3.zero
-                currentAnchor.CFrame = CFrame.new((currentHrp.Position - offset) + Vector3.new(0, 1.5, 0))
+                currentAnchor.CFrame = CFrame.new((_gCamHrp.Position - offset) + _gCamUp)
             end
         end)
 
@@ -2492,16 +2504,20 @@ end
 		local h = c and c:FindFirstChildOfClass("Humanoid")
 		if on then
 			if h then h.AutoRotate = false end
+			local spChar, spHum, spHrp = nil, nil, nil
 			spinConn = trackConn(RunService.Heartbeat:Connect(function(dt)
 				if not spinActive then return end
 				local char = LocalPlayer.Character
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				local hrp = char and ((hum and hum.RootPart) or char:FindFirstChild("HumanoidRootPart"))
-				if not hrp or not hum or hum.Health <= 0 then return end
-				if hum.AutoRotate then hum.AutoRotate = false end
-				local vel = hrp.AssemblyLinearVelocity
-				hrp.CFrame = hrp.CFrame * CFrame.Angles(0, SPIN_SPEED * dt, 0)
-				hrp.AssemblyLinearVelocity = vel
+				if char ~= spChar or not spHum or not spHum.Parent or not spHrp or not spHrp.Parent then
+					spChar = char
+					spHum = char and char:FindFirstChildOfClass("Humanoid")
+					spHrp = char and ((spHum and spHum.RootPart) or char:FindFirstChild("HumanoidRootPart"))
+				end
+				if not spHrp or not spHum or spHum.Health <= 0 then return end
+				if spHum.AutoRotate then spHum.AutoRotate = false end
+				local vel = spHrp.AssemblyLinearVelocity
+				spHrp.CFrame = spHrp.CFrame * CFrame.Angles(0, SPIN_SPEED * dt, 0)
+				spHrp.AssemblyLinearVelocity = vel
 			end))
 		else
 			if h then h.AutoRotate = true end
@@ -2540,8 +2556,8 @@ end
 
 --// CFrame Speed glass slider card inside MovementGui (with 1.0x default lock)
 do
-	local cframeSpeed = math.clamp(tonumber(csConfig.toggles.CFrameSpeed) or 1.0, 0.2, 8.0)
-	local CF_MIN, CF_MAX = 0.2, 8.0
+	local cframeSpeed = math.clamp(tonumber(csConfig.toggles.CFrameSpeed) or 1.0, 0.2, 18.0)
+	local CF_MIN, CF_MAX = 0.2, 18.0
 	local CF_TRACK_H = 10
 	local CF_THUMB = Vector2.new(30, 18)
 	local CF_HELD = Vector2.new(36, 20)
@@ -2662,23 +2678,30 @@ do
 			return
 		end
 		if not cfHeartbeat then
+			local cfChar, cfHum, cfHrp = nil, nil, nil
+			local stClimb = Enum.HumanoidStateType.Climbing
+			local stSeat = Enum.HumanoidStateType.Seated
+			local stPlat = Enum.HumanoidStateType.PlatformStanding
 			cfHeartbeat = trackConn(RunService.Stepped:Connect(function(_, dt)
 				local char = player.Character
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				local hrp = char and ((hum and hum.RootPart) or char:FindFirstChild("HumanoidRootPart"))
-				if not hrp or not hum or hum.Health <= 0 or hum.Sit then return end
-				local st = hum:GetState()
-				if st == Enum.HumanoidStateType.Climbing or st == Enum.HumanoidStateType.Seated or st == Enum.HumanoidStateType.PlatformStanding then
-					return
+				if char ~= cfChar or not cfHum or not cfHum.Parent or not cfHrp or not cfHrp.Parent then
+					cfChar = char
+					cfHum = char and char:FindFirstChildOfClass("Humanoid")
+					cfHrp = char and ((cfHum and cfHum.RootPart) or char:FindFirstChild("HumanoidRootPart"))
 				end
-				local moveDir = hum.MoveDirection
-				local flat = Vector3.new(moveDir.X, 0, moveDir.Z)
-				if flat.Magnitude > 0.01 then
-					local baseWs = (hum.WalkSpeed and hum.WalkSpeed > 0) and hum.WalkSpeed or 16
-					local vel = hrp.AssemblyLinearVelocity
-					hrp.CFrame = hrp.CFrame + (flat.Unit * (baseWs * (cframeSpeed - 1.0)) * dt)
-					hrp.AssemblyLinearVelocity = vel
-				end
+				if not cfHrp or not cfHum or cfHum.Health <= 0 or cfHum.Sit then return end
+				local moveDir = cfHum.MoveDirection
+				local mx, mz = moveDir.X, moveDir.Z
+				local magSq = mx * mx + mz * mz
+				if magSq <= 0.0001 then return end
+				local st = cfHum:GetState()
+				if st == stClimb or st == stSeat or st == stPlat then return end
+				local invMag = 1 / math.sqrt(magSq)
+				local baseWs = (cfHum.WalkSpeed > 0) and cfHum.WalkSpeed or 16
+				local stepDist = baseWs * (cframeSpeed - 1.0) * dt
+				local vel = cfHrp.AssemblyLinearVelocity
+				cfHrp.CFrame = cfHrp.CFrame + Vector3.new(mx * invMag * stepDist, 0, mz * invMag * stepDist)
+				cfHrp.AssemblyLinearVelocity = vel
 			end))
 		end
 	end
@@ -2727,7 +2750,7 @@ do
 		if w <= hw then return end
 		local r = math.clamp((x - cfTrack.AbsolutePosition.X - hw / 2) / (w - hw), 0, 1)
 		local raw = CF_MIN + r * (CF_MAX - CF_MIN)
-		if math.abs(raw - 1.0) <= 0.22 then
+		if math.abs(raw - 1.0) <= 0.35 then
 			raw = 1.0
 		end
 		setCfSpeed(raw, info or CF_MOVE)
@@ -2764,6 +2787,1284 @@ do
 	end)
 	renderCfSlider(nil)
 	syncCFrameLoop()
+end
+
+--// Dedicated Player GUI (search + clickable DisplayNames + zero-delay Headsit / Backpack / Kiss)
+do
+	--// Zero-delay Player Weld engine (ported from TungTung-main/src/jobs/helpers/player-weld/init.lua)
+	local WS = workspace
+	local LP = player
+	local sethiddenproperty = sethiddenproperty or set_hidden_property or set_hidden_prop
+	local WeldInstanceHandleNew = nil
+	pcall(function()
+		if InstanceHandle and type(InstanceHandle.new) == "function" then
+			WeldInstanceHandleNew = InstanceHandle.new
+		end
+	end)
+
+	local OriginalFPDH = WS.FallenPartsDestroyHeight
+	if OriginalFPDH ~= OriginalFPDH then OriginalFPDH = -500 end
+
+	local AnimateWasDisabled = false
+	local CurrentWeld = nil
+	local WeldIntent = { active = false, presetKey = nil, target = nil }
+	local StopGeneration = 0
+	local lastSafeCF = nil
+	local WeldLocationCache = {}
+	local WeldSweepCache = { pts = {}, builtAt = 0 }
+	local AnimObjCache = {}
+
+	local WELD_PRESETS = {
+		facebang = {
+			offset = CFrame.new(0, 2.5, -3.8) * CFrame.Angles(0, math.rad(180), 0),
+			anim15 = 71544115611242,
+			anim6 = 71544115611242,
+			animFallbacks = { 85194549268064, 4555808220, 109168916859109 },
+			osc = { distance = 2.9, period = 0.22 },
+			refMode = "head",
+		},
+		headsit = {
+			offset = CFrame.new(0, 2.85, 0),
+			anim15 = 102488906664350,
+			anim6 = 102488906664350,
+			animFallbacks = { 2506281703, 2510238627, 507768375, 180426354 },
+			refMode = "head",
+		},
+		backpack = {
+			offset = CFrame.new(0, 0.65, 0.45) * CFrame.Angles(0, math.rad(180), 0),
+			anim15 = 76929033611942,
+			anim6 = 76929033611942,
+			animFallbacks = { 2506281703, 2510238627, 507768375, 180426354 },
+			refMode = "torso",
+		},
+		kiss = {
+			offset = CFrame.new(0.45, 2.85, 0),
+			anim15 = 136320110391690,
+			anim6 = 136320110391690,
+			animFallbacks = { 78356083553148, 81124524945738, 3576686446, 3019619673, 15849372443 },
+			refMode = "head",
+		},
+	}
+
+	-- Preload primary weld animations in background so they start immediately
+	task.spawn(function()
+		local cp = getService("ContentProvider")
+		if not cp then return end
+		local toPreload = {}
+		for _, preset in pairs(WELD_PRESETS) do
+			local anim = AnimObjCache[preset.anim15]
+			if not anim then
+				anim = Instance.new("Animation")
+				anim.AnimationId = "rbxassetid://" .. tostring(preset.anim15)
+				AnimObjCache[preset.anim15] = anim
+			end
+			table.insert(toPreload, anim)
+		end
+		pcall(cp.PreloadAsync, cp, toPreload)
+	end)
+
+	local function getCachedAnim(animId)
+		local anim = AnimObjCache[animId]
+		if not anim then
+			anim = Instance.new("Animation")
+			anim.AnimationId = "rbxassetid://" .. tostring(animId)
+			AnimObjCache[animId] = anim
+		end
+		return anim
+	end
+
+	local function isR15(plr)
+		local c = plr and plr.Character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		return (h and h.RigType == Enum.HumanoidRigType.R15) or false
+	end
+
+	local function stopDefaultTracks(c)
+		local hum = c and c:FindFirstChildOfClass("Humanoid")
+		if not hum then return end
+		local animator = hum:FindFirstChildOfClass("Animator")
+		if animator then
+			local ok, tracks = pcall(function() return animator:GetPlayingAnimationTracks() end)
+			if ok and tracks then
+				for _, t in ipairs(tracks) do
+					pcall(function() t:Stop(0) end)
+					pcall(function() t:Destroy() end)
+				end
+			end
+		end
+		local ok2, tracks2 = pcall(function() return hum:GetPlayingAnimationTracks() end)
+		if ok2 and tracks2 then
+			for _, t in ipairs(tracks2) do
+				pcall(function() t:Stop(0) end)
+				pcall(function() t:Destroy() end)
+			end
+		end
+	end
+
+	local function killAnimate(c)
+		if not c then return end
+		local animate = c:FindFirstChild("Animate")
+		if animate and not animate.Disabled then
+			animate.Disabled = true
+			AnimateWasDisabled = true
+		end
+		stopDefaultTracks(c)
+	end
+
+	local function restoreAnimate(c)
+		if not AnimateWasDisabled then return end
+		if c then
+			local animate = c:FindFirstChild("Animate")
+			if animate then animate.Disabled = false end
+		end
+		AnimateWasDisabled = false
+	end
+
+	local function forcePhysicsState(hum)
+		if not hum then return end
+		pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Physics, true) end)
+		pcall(function() hum:ChangeState(Enum.HumanoidStateType.Physics) end)
+	end
+
+	local function tryPlayOnce(animator, animId, hum, priority)
+		local anim = getCachedAnim(animId)
+		local okLoad, track = pcall(function() return animator:LoadAnimation(anim) end)
+		if (not okLoad or not track) and game.GetObjects then
+			pcall(function()
+				local objs = game:GetObjects("rbxassetid://" .. tostring(animId))
+				for _, obj in ipairs(objs) do
+					local found = obj:IsA("Animation") and obj or obj:FindFirstChildWhichIsA("Animation", true)
+					if found and found.AnimationId ~= "" then
+						anim.AnimationId = found.AnimationId
+						okLoad, track = pcall(function() return animator:LoadAnimation(anim) end)
+						break
+					end
+				end
+			end)
+		end
+		if not okLoad or not track then return nil, nil, false end
+
+		local pri = priority or Enum.AnimationPriority.Action4
+		pcall(function() track.Priority = pri end)
+		pcall(function() track.Looped = true end)
+		pcall(function() track:AdjustSpeed(1) end)
+		forcePhysicsState(hum)
+
+		local okPlay = pcall(function() track:Play(0) end)
+		if not okPlay then
+			pcall(function() track:Stop(0) end)
+			pcall(function() track:Destroy() end)
+			return nil, nil, false
+		end
+
+		local started = tick()
+		while tick() - started < 0.15 do
+			local ip = false
+			pcall(function() ip = track.IsPlaying end)
+			if ip then return track, anim, true end
+			task.wait(0.02)
+		end
+
+		if hum then
+			local ok2, track2 = pcall(function() return hum:LoadAnimation(anim) end)
+			if ok2 and track2 then
+				pcall(function() track2.Priority = pri end)
+				pcall(function() track2.Looped = true end)
+				pcall(function() track2:Play(0) end)
+				local s2 = tick()
+				while tick() - s2 < 0.12 do
+					local ip = false
+					pcall(function() ip = track2.IsPlaying end)
+					if ip then
+						pcall(function() track:Stop(0) end)
+						pcall(function() track:Destroy() end)
+						return track2, anim, true
+					end
+					task.wait(0.02)
+				end
+				pcall(function() track2:Stop(0) end)
+				pcall(function() track2:Destroy() end)
+			end
+		end
+
+		pcall(function() track:Stop(0) end)
+		pcall(function() track:Destroy() end)
+		return nil, nil, false
+	end
+
+	local function loadPlayableAnim(animator, animId, fallbacks, hum, isCancelled)
+		if not animator or not animId then return nil, nil end
+		local cands = { animId }
+		for _, f in ipairs(fallbacks or {}) do table.insert(cands, f) end
+		for _, id in ipairs(cands) do
+			if isCancelled and isCancelled() then return nil, nil end
+			local track, anim, ok = tryPlayOnce(animator, id, hum, Enum.AnimationPriority.Action4)
+			if ok then return track, anim end
+		end
+		return nil, nil
+	end
+
+	local function isValidAnyCF(cf)
+		if not cf then return false end
+		local p = cf.Position
+		if p.X ~= p.X or p.Y ~= p.Y or p.Z ~= p.Z then return false end
+		if p.Magnitude > 1e7 then return false end
+		return true
+	end
+
+	local function isLocalOwnedWeldModel(m)
+		if not m then return true end
+		if LP and m == LP.Character then return true end
+		local n = m.Name
+		return n == "CocaReanimation" or n == "AngoorReanimation" or n == "CocoVanishGhost" or n == "ReanimationClone"
+	end
+
+	local function findTargetReanimRig(plr)
+		if not plr or plr == LP then return nil end
+		local tName = plr.Name
+		local tDisp = plr.DisplayName or tName
+		local names = {
+			tName .. "_Reanim", tName .. "Reanim", tName .. "_Fake", tName .. "Clone",
+			tName .. "Rig", tName .. "_Clone", tName .. " Dummy", tName .. "_Ghost",
+			tDisp .. "_Fake", tDisp .. "_Clone",
+		}
+		for _, cn in ipairs(names) do
+			local m = WS:FindFirstChild(cn) or (WS.CurrentCamera and WS.CurrentCamera:FindFirstChild(cn))
+			if m and m:IsA("Model") and not isLocalOwnedWeldModel(m) then
+				local ref = m:FindFirstChild("UpperTorso") or m:FindFirstChild("Torso") or m:FindFirstChild("Head") or m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+				if ref and ref:IsA("BasePart") and isValidAnyCF(ref.CFrame) then
+					return m
+				end
+			end
+		end
+		return nil
+	end
+
+	local function pickTargetRef(tchar, mode)
+		if not tchar then return nil end
+		local hrp = tchar:FindFirstChild("HumanoidRootPart")
+		local upper = tchar:FindFirstChild("UpperTorso") or tchar:FindFirstChild("Torso")
+		local lower = tchar:FindFirstChild("LowerTorso")
+		local head = tchar:FindFirstChild("Head") or tchar:FindFirstChild("head", true)
+
+		if mode == "head" and head and head:IsA("BasePart") and isValidAnyCF(head.CFrame) then
+			return head
+		end
+		if hrp and hrp:IsA("BasePart") and isValidAnyCF(hrp.CFrame) then
+			if upper and upper:IsA("BasePart") and isValidAnyCF(upper.CFrame) and (hrp.Position - upper.Position).Magnitude > 25 then
+				return upper
+			elseif head and head:IsA("BasePart") and isValidAnyCF(head.CFrame) and (hrp.Position - head.Position).Magnitude > 25 then
+				return head
+			end
+			return hrp
+		end
+		local order = (mode == "head") and { head, upper, lower, tchar.PrimaryPart } or { upper, lower, head, tchar.PrimaryPart }
+		for _, p in ipairs(order) do
+			if p and p:IsA("BasePart") and p.Parent and isValidAnyCF(p.CFrame) then return p end
+		end
+		local hum = tchar:FindFirstChildOfClass("Humanoid")
+		if hum and hum.SeatPart and hum.SeatPart:IsA("BasePart") and isValidAnyCF(hum.SeatPart.CFrame) then
+			return hum.SeatPart
+		end
+		for _, d in ipairs(tchar:GetDescendants()) do
+			if d:IsA("BasePart") and d.Parent and isValidAnyCF(d.CFrame) then return d end
+		end
+		return nil
+	end
+
+	local function findWeldTargetCharAndPart(plr, mode)
+		if not plr or plr.Parent ~= Players then return nil, nil end
+		local ch = plr.Character
+		if ch and ch.Parent then
+			local part = pickTargetRef(ch, mode)
+			if part and part.Parent then
+				local hum = ch:FindFirstChildOfClass("Humanoid")
+				if hum and hum.Health <= 0 then
+					local rig = findTargetReanimRig(plr)
+					if rig then
+						local rPart = pickTargetRef(rig, mode)
+						if rPart and rPart.Parent then return rig, rPart end
+					end
+				end
+				return ch, part
+			end
+		end
+		local rig = findTargetReanimRig(plr)
+		if rig and rig.Parent then
+			local rPart = pickTargetRef(rig, mode)
+			if rPart and rPart.Parent then return rig, rPart end
+		end
+		return ch, nil
+	end
+
+	local function setWeldLocCache(userId, cf, t, live)
+		local entry = WeldLocationCache[userId]
+		if entry then
+			entry.cf = cf
+			entry.t = t
+			entry.live = live
+		else
+			WeldLocationCache[userId] = { cf = cf, t = t, live = live }
+		end
+	end
+
+	local function getBestWeldTargetCF(plr, mode)
+		if not plr or plr.Parent ~= Players then return nil, nil end
+		local ch, part = findWeldTargetCharAndPart(plr, mode)
+		if part and part.Parent and isValidAnyCF(part.CFrame) then
+			setWeldLocCache(plr.UserId, part.CFrame, tick(), true)
+			return part.CFrame, part
+		end
+		if ch and ch.Parent then
+			local okP, pCF = pcall(function() return ch:GetPivot() end)
+			if okP and isValidAnyCF(pCF) and pCF.Position.Magnitude > 0.5 then
+				setWeldLocCache(plr.UserId, pCF, tick(), false)
+				return pCF, nil
+			end
+		end
+		local cached = WeldLocationCache[plr.UserId]
+		if cached and isValidAnyCF(cached.cf) then return cached.cf, nil end
+		return nil, nil
+	end
+
+	local function getWeldSweepPoints()
+		local now = tick()
+		if #WeldSweepCache.pts > 0 and (now - WeldSweepCache.builtAt) < 8 then
+			return WeldSweepCache.pts
+		end
+		WeldSweepCache.builtAt = now
+		local pts = {}
+		for _, op in ipairs(Players:GetPlayers()) do
+			if op ~= LP and op.Character then
+				local pr = op.Character:FindFirstChild("HumanoidRootPart") or op.Character:FindFirstChildWhichIsA("BasePart")
+				if pr and isValidAnyCF(pr.CFrame) then pts[#pts + 1] = pr.CFrame end
+			end
+		end
+		WeldSweepCache.pts = pts
+		return pts
+	end
+
+	do
+		local lastCacheT = 0
+		trackConn(RunService.Heartbeat:Connect(function()
+			local now = os.clock()
+			local interval = WeldIntent.active and 0.2 or 0.5
+			if now - lastCacheT < interval then return end
+			lastCacheT = now
+			local list = Players:GetPlayers()
+			for i = 1, #list do
+				local p = list[i]
+				if p ~= LP then pcall(getBestWeldTargetCF, p, "torso") end
+			end
+		end))
+	end
+
+	local function breakWeldSeatsAndJoints(char, hum)
+		if not char then return end
+		hum = hum or char:FindFirstChildOfClass("Humanoid")
+		pcall(function()
+			if hum then
+				local sp = hum.SeatPart
+				if sp and sp:IsA("BasePart") then
+					for _, ch in ipairs(sp:GetChildren()) do
+						if ch:IsA("JointInstance") or ch:IsA("WeldConstraint") or ch.Name == "SeatWeld" then
+							pcall(function() ch:Destroy() end)
+						end
+					end
+				end
+				if hum.Sit then hum.Sit = false end
+			end
+			for _, d in ipairs(char:GetDescendants()) do
+				if d:IsA("SeatWeld") or d.Name == "SeatWeld" then
+					pcall(function() d:Destroy() end)
+				elseif d:IsA("BasePart") then
+					local okJ, joints = pcall(function() return d:GetJoints() end)
+					if okJ and joints then
+						for _, j in ipairs(joints) do
+							if j:IsA("JointInstance") or j:IsA("WeldConstraint") then
+								local p0, p1 = j.Part0, j.Part1
+								local m0 = p0 and p0:IsDescendantOf(char)
+								local m1 = p1 and p1:IsDescendantOf(char)
+								if (m0 and p1 and not m1) or (m1 and p0 and not m0) then
+									pcall(function() j:Destroy() end)
+								end
+							end
+						end
+					end
+				end
+			end
+		end)
+	end
+
+	local avOn, avCharAddedConn, avCharConns, avHealthConns = false, nil, {}, {}
+	local function avForceAlive(h)
+		if not h or not h.Parent then return end
+		pcall(function()
+			if h.MaxHealth <= 0 then h.MaxHealth = 100 end
+			if h.Health < h.MaxHealth then h.Health = h.MaxHealth end
+			if h.PlatformStand then h.PlatformStand = false end
+			if h.Sit then h.Sit = false end
+		end)
+	end
+	local function avHookHumanoid(h)
+		if not h or not h.Parent then return end
+		pcall(function() h:SetStateEnabled(Enum.HumanoidStateType.Dead, false) end)
+		pcall(function() h:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false) end)
+		pcall(function() h:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false) end)
+		table.insert(avHealthConns, h.HealthChanged:Connect(function(hp)
+			if avOn and hp < h.MaxHealth then task.defer(function() avForceAlive(h) end) end
+		end))
+		table.insert(avHealthConns, h.Died:Connect(function()
+			if avOn then task.wait(0.02) avForceAlive(h) end
+		end))
+	end
+	local function avUnhookChar()
+		for _, c in ipairs(avCharConns) do pcall(function() c:Disconnect() end) end
+		for _, c in ipairs(avHealthConns) do pcall(function() c:Disconnect() end) end
+		avCharConns = {}
+		avHealthConns = {}
+	end
+	local function avHookChar(c)
+		if not c then return end
+		avCharConns = {}
+		avHealthConns = {}
+		local hum = c:FindFirstChildOfClass("Humanoid")
+		if hum then avHookHumanoid(hum) end
+		table.insert(avCharConns, c.ChildAdded:Connect(function(ch)
+			if ch:IsA("Humanoid") then avHookHumanoid(ch) end
+		end))
+	end
+	local function avStart()
+		if avOn then return end
+		avOn = true
+		pcall(function() WS.FallenPartsDestroyHeight = -math.huge end)
+		avHookChar(LP.Character)
+		avCharAddedConn = LP.CharacterAdded:Connect(function(c)
+			if not avOn then return end
+			task.wait(0.3)
+			avUnhookChar()
+			avHookChar(c)
+			pcall(function() WS.FallenPartsDestroyHeight = -math.huge end)
+		end)
+	end
+	local function avStop()
+		if not avOn then return end
+		avOn = false
+		if avCharAddedConn then avCharAddedConn:Disconnect() avCharAddedConn = nil end
+		avUnhookChar()
+	end
+
+	local function createZeroDelayWeld(targetPart, offset, animId, animFallbacks, targetPlayer, refMode, osc)
+		local character = LP.Character
+		if not character then return nil end
+		local root = character:FindFirstChild("HumanoidRootPart") or character:FindFirstChildWhichIsA("BasePart")
+		local humanoid = character:FindFirstChildWhichIsA("Humanoid")
+		if not root or not humanoid then return nil end
+
+		pcall(function() WS.FallenPartsDestroyHeight = -math.huge end)
+		pcall(function() humanoid.PlatformStand = true end)
+		pcall(function() humanoid.AutoRotate = false end)
+		breakWeldSeatsAndJoints(character, humanoid)
+		forcePhysicsState(humanoid)
+		killAnimate(character)
+
+		local cachedParts = {}
+		for _, v in ipairs(character:GetDescendants()) do
+			if v:IsA("BasePart") then
+				cachedParts[#cachedParts + 1] = v
+				v.CanCollide = false
+				v.CanTouch = false
+				v.CanQuery = false
+				v.Massless = true
+				v.Anchored = false
+			end
+		end
+
+		local weld = { destroyed = false, targetPlayer = targetPlayer, lastLockCF = nil }
+		local hbConn, stepConn, descConn = nil, nil, nil
+		local animTrack = nil
+		local animLoading = false
+		local animAttempts = 0
+		local clock = 0
+		local lastStreamReq = 0
+		local sweepIdx = 0
+		local lastSweepHop = 0
+		local TWO_PI = math.pi * 2
+		local ZERO_VEC = Vector3.zero
+		local activeTargetPart = targetPart
+		local cachedTargetChar = targetPlayer and targetPlayer.Character or nil
+		local cachedTargetHum = cachedTargetChar and cachedTargetChar:FindFirstChildOfClass("Humanoid") or nil
+		local cachedAnimate = character:FindFirstChild("Animate")
+		local lastRepFocus, lastRepRoot, lastRepRef = nil, nil, nil
+		local lastFpdhCheck = 0
+		local renderTagPre = "CS_OmniWeldPre_" .. tostring(math.random(100000, 999999))
+		local renderTagPost = "CS_OmniWeldPost_" .. tostring(math.random(100000, 999999))
+
+		local function ensureFpdh()
+			if WS.FallenPartsDestroyHeight ~= -math.huge then
+				WS.FallenPartsDestroyHeight = -math.huge
+			end
+		end
+
+		local function ensureAnimAsync(force)
+			if not animId or weld.destroyed or animLoading then return end
+			if animTrack and not force then
+				local ip = false
+				pcall(function() ip = animTrack.IsPlaying end)
+				if ip then return end
+			end
+			animAttempts = animAttempts + 1
+			if not force and animAttempts % 12 ~= 0 and animTrack then return end
+
+			animLoading = true
+			task.spawn(function()
+				if weld.destroyed then animLoading = false return end
+				local animator = character:FindFirstChildWhichIsA("Animator", true)
+				if not animator and humanoid then
+					animator = Instance.new("Animator")
+					animator.Parent = humanoid
+				end
+				if not animator then animLoading = false return end
+
+				local track = loadPlayableAnim(animator, animId, animFallbacks, humanoid, function() return weld.destroyed end)
+				if weld.destroyed then
+					if track then
+						pcall(track.Stop, track, 0)
+						pcall(track.Destroy, track)
+					end
+					animLoading = false
+					return
+				end
+				if track then
+					if animTrack and animTrack ~= track then
+						pcall(animTrack.Stop, animTrack, 0)
+						pcall(animTrack.Destroy, animTrack)
+					end
+					animTrack = track
+				end
+				animLoading = false
+			end)
+		end
+
+		local function applyLockCFrame(destCF, tPart, matchVel)
+			if not destCF or not isValidAnyCF(destCF) then return end
+			weld.lastLockCF = destCF
+			if root.Anchored then root.Anchored = false end
+			root.CFrame = destCF
+			local jitterY = math.sin(clock * 24) * 0.02
+			if matchVel and tPart and tPart.Parent then
+				local tv = tPart.AssemblyLinearVelocity
+				if tv.Magnitude < 300 then
+					root.AssemblyLinearVelocity = Vector3.new(tv.X * 0.75, tv.Y * 0.75 + jitterY, tv.Z * 0.75)
+				else
+					root.AssemblyLinearVelocity = Vector3.new(0, jitterY, 0)
+				end
+			else
+				root.AssemblyLinearVelocity = Vector3.new(0, jitterY, 0)
+			end
+			root.AssemblyAngularVelocity = ZERO_VEC
+			if tPart and tPart.Parent then
+				if tPart ~= lastRepFocus then
+					lastRepFocus = tPart
+					LP.ReplicationFocus = tPart
+				end
+				if sethiddenproperty then
+					if tPart ~= lastRepRoot then
+						lastRepRoot = tPart
+						pcall(sethiddenproperty, root, "PhysicsRepRootPart", tPart)
+						if WeldInstanceHandleNew then
+							local okH, h = pcall(WeldInstanceHandleNew, tPart)
+							lastRepRef = okH and h or nil
+							if lastRepRef then
+								pcall(sethiddenproperty, root, "PhysicsRepRootRef", lastRepRef)
+							end
+						end
+					end
+					pcall(sethiddenproperty, root, "NetworkIsSleeping", false)
+				end
+			end
+		end
+
+		local function resolveAndStep(dt)
+			if weld.destroyed then return end
+			if not character or not character.Parent or character ~= LP.Character then
+				if weld.Destroy then weld:Destroy() end
+				return
+			end
+			if dt then clock = clock + dt end
+			local nowClk = os.clock()
+			if nowClk - lastFpdhCheck > 0.25 then
+				lastFpdhCheck = nowClk
+				pcall(ensureFpdh)
+			end
+
+			local livePart = nil
+			if targetPlayer and targetPlayer.Parent == Players then
+				local tChar = targetPlayer.Character
+				if tChar == cachedTargetChar and activeTargetPart and activeTargetPart.Parent and activeTargetPart:IsDescendantOf(tChar) and (not cachedTargetHum or not cachedTargetHum.Parent or cachedTargetHum.Health > 0) then
+					local cf = activeTargetPart.CFrame
+					if isValidAnyCF(cf) then
+						livePart = activeTargetPart
+						setWeldLocCache(targetPlayer.UserId, cf, tick(), true)
+					end
+				end
+				if not livePart then
+					local ch, p = findWeldTargetCharAndPart(targetPlayer, refMode or "torso")
+					cachedTargetChar = ch
+					cachedTargetHum = ch and ch:FindFirstChildOfClass("Humanoid") or nil
+					if p and p.Parent and isValidAnyCF(p.CFrame) then
+						livePart = p
+						activeTargetPart = p
+						setWeldLocCache(targetPlayer.UserId, p.CFrame, tick(), true)
+					end
+				end
+			elseif activeTargetPart and activeTargetPart.Parent and isValidAnyCF(activeTargetPart.CFrame) then
+				livePart = activeTargetPart
+			end
+
+			local locOff = offset
+			if osc and osc.period and osc.period > 0 then
+				local phase = (math.sin(clock * TWO_PI / osc.period) + 1) * 0.5
+				locOff = offset * CFrame.new(0, 0, -osc.distance * phase)
+			end
+
+			if livePart then
+				applyLockCFrame(livePart.CFrame * locOff, livePart, true)
+				return
+			end
+
+			if targetPlayer and targetPlayer.Parent == Players then
+				local now = tick()
+				local knownCF = getBestWeldTargetCF(targetPlayer, refMode or "torso")
+				if knownCF and isValidAnyCF(knownCF) then
+					if now - lastStreamReq > 0.25 then
+						lastStreamReq = now
+						task.spawn(function()
+							pcall(LP.RequestStreamAroundAsync, LP, knownCF.Position, 1.5)
+						end)
+					end
+					applyLockCFrame(knownCF * locOff, nil, false)
+				else
+					if now - lastSweepHop > 0.12 then
+						lastSweepHop = now
+						local pts = getWeldSweepPoints()
+						if #pts > 0 then
+							sweepIdx = (sweepIdx % #pts) + 1
+							local hopCF = pts[sweepIdx] + Vector3.new(0, 4, 0)
+							task.spawn(function()
+								pcall(LP.RequestStreamAroundAsync, LP, hopCF.Position, 1.0)
+							end)
+							applyLockCFrame(hopCF, nil, false)
+						elseif weld.lastLockCF then
+							applyLockCFrame(weld.lastLockCF, nil, false)
+						end
+					elseif weld.lastLockCF then
+						applyLockCFrame(weld.lastLockCF, nil, false)
+					end
+				end
+			elseif weld.lastLockCF then
+				applyLockCFrame(weld.lastLockCF, nil, false)
+			end
+		end
+
+		descConn = character.DescendantAdded:Connect(function(v)
+			if weld.destroyed then return end
+			if v:IsA("BasePart") then
+				cachedParts[#cachedParts + 1] = v
+				v.CanCollide = false
+				v.CanTouch = false
+				v.CanQuery = false
+				v.Massless = true
+				v.Anchored = false
+			elseif v.Name == "Animate" and v.Parent == character then
+				cachedAnimate = v
+			elseif v:IsA("SeatWeld") or v.Name == "SeatWeld" then
+				pcall(v.Destroy, v)
+			end
+		end)
+
+		-- Instant frame-0 lock + render bindings BEFORE loading animation
+		resolveAndStep(0)
+		pcall(function()
+			RunService:BindToRenderStep(renderTagPre, Enum.RenderPriority.Camera.Value - 1, function()
+				resolveAndStep(nil)
+			end)
+			RunService:BindToRenderStep(renderTagPost, Enum.RenderPriority.Character.Value + 1, function()
+				resolveAndStep(nil)
+			end)
+		end)
+
+		stepConn = RunService.Stepped:Connect(function()
+			if weld.destroyed then return end
+			for i = 1, #cachedParts do
+				local p = cachedParts[i]
+				if p and p.Parent then
+					if p.CanCollide then p.CanCollide = false end
+					if p.CanTouch then p.CanTouch = false end
+					if p.CanQuery then p.CanQuery = false end
+					if not p.Massless then p.Massless = true end
+					if p.Anchored then p.Anchored = false end
+				end
+			end
+			if humanoid and humanoid.Sit then
+				humanoid.Sit = false
+			end
+			if weld.lastLockCF and root and root.Parent then
+				root.CFrame = weld.lastLockCF
+			end
+		end)
+
+		hbConn = RunService.Heartbeat:Connect(function(dt)
+			if weld.destroyed then return end
+			if not character or not character.Parent or character ~= LP.Character then
+				if weld.Destroy then weld:Destroy() end
+				return
+			end
+			if cachedAnimate and cachedAnimate.Parent and not cachedAnimate.Disabled then
+				cachedAnimate.Disabled = true
+				AnimateWasDisabled = true
+			end
+			resolveAndStep(dt)
+			ensureAnimAsync(false)
+			if not humanoid.PlatformStand then
+				humanoid.PlatformStand = true
+			end
+		end)
+
+		-- Non-blocking animation load (weld is already active on frame 0!)
+		ensureAnimAsync(true)
+
+		function weld:Destroy()
+			if self.destroyed then return end
+			self.destroyed = true
+			pcall(function() RunService:UnbindFromRenderStep(renderTagPre) end)
+			pcall(function() RunService:UnbindFromRenderStep(renderTagPost) end)
+			if hbConn then pcall(function() hbConn:Disconnect() end) hbConn = nil end
+			if stepConn then pcall(function() stepConn:Disconnect() end) stepConn = nil end
+			if descConn then pcall(function() descConn:Disconnect() end) descConn = nil end
+			if animTrack then
+				pcall(function() animTrack:Stop(0.15) end)
+				pcall(function() animTrack:Destroy() end)
+				animTrack = nil
+			end
+			pcall(function() LP.ReplicationFocus = nil end)
+			if root and root.Parent then
+				if sethiddenproperty then
+					pcall(function() sethiddenproperty(root, "PhysicsRepRootPart", nil) end)
+					pcall(function() sethiddenproperty(root, "PhysicsRepRootRef", nil) end)
+				end
+				root.Anchored = false
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
+			end
+			local c = LP.Character
+			if c then
+				for _, p in ipairs(c:GetDescendants()) do
+					if p:IsA("BasePart") then
+						p.Massless = false
+						p.CanTouch = true
+						p.CanQuery = true
+						if p.Name == "HumanoidRootPart" or p.Name == "Torso" or p.Name == "UpperTorso" or p.Name == "LowerTorso" or p.Name == "Head" then
+							p.CanCollide = true
+						end
+					end
+				end
+				local h = c:FindFirstChildOfClass("Humanoid")
+				if h then
+					pcall(function() h.PlatformStand = false end)
+					pcall(function() h.Sit = false end)
+					pcall(function() h.AutoRotate = true end)
+				end
+			end
+			restoreAnimate(c or LP.Character)
+		end
+
+		return weld
+	end
+
+	local function unweld()
+		if CurrentWeld then
+			pcall(function() CurrentWeld:Destroy() end)
+			CurrentWeld = nil
+		end
+		if AnimateWasDisabled and LP.Character then
+			pcall(function() restoreAnimate(LP.Character) end)
+		end
+		local r = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+		if r and r.Position.Y < -250 then
+			local base = WS:FindFirstChild("Baseplate")
+			local sp = WS:FindFirstChildWhichIsA("SpawnLocation", true)
+			local safe = lastSafeCF
+				or (base and CFrame.new(base.Position + Vector3.new(0, 6, 0)))
+				or (sp and (sp.CFrame + Vector3.new(0, 4, 0)))
+				or CFrame.new(0, 35, 0)
+			r.CFrame = safe
+			r.AssemblyLinearVelocity = Vector3.zero
+			r.AssemblyAngularVelocity = Vector3.zero
+		end
+		pcall(function() WS.FallenPartsDestroyHeight = OriginalFPDH end)
+	end
+
+	local updateActionBarVisuals = nil
+
+	local function stopPlayerWeld()
+		StopGeneration = StopGeneration + 1
+		WeldIntent.active = false
+		WeldIntent.presetKey = nil
+		WeldIntent.target = nil
+		unweld()
+		avStop()
+		pcall(function() WS.FallenPartsDestroyHeight = OriginalFPDH end)
+		local h = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+		if h then
+			if h.PlatformStand then h.PlatformStand = false end
+			if h.Sit then h.Sit = false end
+			pcall(function() h:ChangeState(Enum.HumanoidStateType.Running) end)
+		end
+		if updateActionBarVisuals then updateActionBarVisuals() end
+	end
+
+	local function togglePlayerWeld(mode, targetPlr)
+		if WeldIntent.active and WeldIntent.presetKey == mode and WeldIntent.target == targetPlr then
+			stopPlayerWeld()
+			return
+		end
+		stopPlayerWeld()
+		if not targetPlr or targetPlr.Parent ~= Players or targetPlr == LP then
+			return
+		end
+		local preset = WELD_PRESETS[mode]
+		if not preset then return end
+
+		local myRoot = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+		if myRoot then lastSafeCF = myRoot.CFrame end
+
+		local animId = isR15(LP) and preset.anim15 or preset.anim6
+		local _, tRoot = findWeldTargetCharAndPart(targetPlr, preset.refMode or "torso")
+
+		WeldIntent.active = true
+		WeldIntent.presetKey = mode
+		WeldIntent.target = targetPlr
+		avStart()
+
+		-- Synchronous creation for TRUE ZERO DELAY
+		CurrentWeld = createZeroDelayWeld(tRoot, preset.offset, animId, preset.animFallbacks, targetPlr, preset.refMode or "torso", preset.osc)
+		if updateActionBarVisuals then updateActionBarVisuals() end
+	end
+
+	--// Player Panel UI
+	local playerPanelGui = Instance.new("ScreenGui")
+	playerPanelGui.Name = "PlayerPanelGui"
+	playerPanelGui.ResetOnSpawn = false
+	playerPanelGui.DisplayOrder = 55
+	playerPanelGui.IgnoreGuiInset = true
+	playerPanelGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	playerPanelGui.Enabled = false
+	csProtectGui(playerPanelGui)
+
+	local pPanel = Instance.new("Frame")
+	pPanel.Name = "PlayerPanel"
+	pPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+	pPanel.Position = UDim2.fromScale(0.5, 0.5)
+	pPanel.Size = UDim2.fromOffset(280, 360)
+	pPanel.BackgroundColor3 = NV_WHITE
+	pPanel.BackgroundTransparency = 0
+	pPanel.BorderSizePixel = 0
+	pPanel.ClipsDescendants = true
+	pPanel.Parent = playerPanelGui
+
+	local pScale = csAttachResponsiveScale(pPanel, 280, 360, playerPanelGui)
+	csAttachResizable(pPanel, 280, 360, pScale, { mode = "scale", saveKey = "Player" })
+	Instance.new("UICorner", pPanel).CornerRadius = UDim.new(0, 28)
+
+	local pGrad = Instance.new("UIGradient", pPanel)
+	pGrad.Rotation = 90
+	pGrad.Color = ColorSequence.new(Color3.fromRGB(8, 8, 9), Color3.fromRGB(26, 26, 28))
+	pGrad.Transparency = NumberSequence.new(0.08)
+
+	local pEdge = Instance.new("UIStroke", pPanel)
+	pEdge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	pEdge.Color = NV_WHITE
+	pEdge.Thickness = 1
+	pEdge.Transparency = 0
+	pcall(function() pEdge.BorderStrokePosition = Enum.BorderStrokePosition.Inner end)
+	local pRim = Instance.new("UIGradient", pEdge)
+	pRim.Rotation = 90
+	pRim.Color = ColorSequence.new(NV_WHITE)
+	pRim.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.84),
+		NumberSequenceKeypoint.new(0.5, 0.92),
+		NumberSequenceKeypoint.new(1, 0.78),
+	})
+
+	local pBar = Instance.new("Frame")
+	pBar.Name = "TopBar"
+	pBar.Size = UDim2.new(1, 0, 0, 40)
+	pBar.BackgroundTransparency = 1
+	pBar.ZIndex = 3
+	pBar.Parent = pPanel
+
+	do
+		local dragging, dragStart, startPos = false, Vector2.zero, pPanel.Position
+		pBar.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				if _G.SYNK_IsSlidingToClose then return end
+				dragging = true
+				dragStart = input.Position
+				startPos = pPanel.Position
+				local endConn
+				endConn = input.Changed:Connect(function()
+					if input.UserInputState == Enum.UserInputState.End then
+						dragging = false
+						if endConn then endConn:Disconnect() end
+					end
+				end)
+			end
+		end)
+		trackConn(UserInputService.InputChanged:Connect(function(input)
+			if not dragging or _G.SYNK_IsSlidingToClose then return end
+			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+				local delta = input.Position - dragStart
+				if delta.Magnitude >= 4 then
+					pPanel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+				end
+			end
+		end))
+	end
+
+	task.defer(function()
+		CreateSlideToClose(pBar, function()
+			if playerPanelGui and playerPanelGui.Parent then
+				playerPanelGui.Enabled = false
+				csSetTabMinimized("Player", "Player", "person-walking-24-filled", true, function()
+					if playerPanelGui and playerPanelGui.Parent then
+						playerPanelGui.Enabled = true
+					end
+				end)
+			end
+		end, {
+			Width = 32,
+			Height = 14,
+			Position = UDim2.new(1, -20, 0.5, 1),
+			AnchorPoint = Vector2.new(1, 0.5),
+			ZIndex = 42,
+			TrackColor = NV_WHITE,
+			TrackTransparency = 0.92,
+			StrokeColor = NV_WHITE,
+			StrokeTransparency = 0.86,
+		})
+	end)
+
+	-- Search bar pill (matches UGCEmotesGui style)
+	local pSearchPill = Instance.new("Frame")
+	pSearchPill.Name = "SearchPill"
+	pSearchPill.Size = UDim2.new(1, -28, 0, 34)
+	pSearchPill.Position = UDim2.new(0, 14, 0, 40)
+	pSearchPill.BackgroundColor3 = NV_WHITE
+	pSearchPill.BackgroundTransparency = 0.93
+	pSearchPill.BorderSizePixel = 0
+	pSearchPill.ZIndex = 3
+	pSearchPill.Parent = pPanel
+	Instance.new("UICorner", pSearchPill).CornerRadius = UDim.new(1, 0)
+
+	local pSearchIcon = Instance.new("ImageLabel")
+	pSearchIcon.Size = UDim2.fromOffset(14, 14)
+	pSearchIcon.Position = UDim2.new(0, 12, 0.5, 0)
+	pSearchIcon.AnchorPoint = Vector2.new(0, 0.5)
+	pSearchIcon.BackgroundTransparency = 1
+	pSearchIcon.ImageColor3 = Color3.fromRGB(165, 165, 175)
+	pSearchIcon.ScaleType = Enum.ScaleType.Fit
+	pSearchIcon.ZIndex = 4
+	pSearchIcon.Parent = pSearchPill
+	local sSpr = _G.CleanShell_MoltoSprites and _G.CleanShell_MoltoSprites["search-24-filled"]
+	if sSpr then csApplyMoltoSprite(pSearchIcon, sSpr) end
+
+	local pSearchBox = Instance.new("TextBox")
+	pSearchBox.Name = "SearchBox"
+	pSearchBox.Size = UDim2.new(1, -38, 1, 0)
+	pSearchBox.Position = UDim2.new(0, 32, 0, 0)
+	pSearchBox.BackgroundTransparency = 1
+	pSearchBox.PlaceholderText = "Search player"
+	pSearchBox.PlaceholderColor3 = Color3.fromRGB(145, 145, 155)
+	pSearchBox.Font = Enum.Font.GothamMedium
+	pSearchBox.TextSize = 12
+	pSearchBox.TextColor3 = TEXT_MAIN
+	pSearchBox.TextXAlignment = Enum.TextXAlignment.Left
+	pSearchBox.ClearTextOnFocus = false
+	pSearchBox.Text = ""
+	pSearchBox.ZIndex = 4
+	pSearchBox.Parent = pSearchPill
+
+	local pListCard = Instance.new("Frame")
+	pListCard.Name = "PlayerListCard"
+	pListCard.Size = UDim2.new(1, -28, 1, -96)
+	pListCard.Position = UDim2.new(0, 14, 0, 82)
+	pListCard.BackgroundColor3 = NV_WHITE
+	pListCard.BackgroundTransparency = 0.955
+	pListCard.BorderSizePixel = 0
+	pListCard.ZIndex = 2
+	pListCard.Parent = pPanel
+	Instance.new("UICorner", pListCard).CornerRadius = UDim.new(0, 14)
+
+	local pScroll = Instance.new("ScrollingFrame")
+	pScroll.Name = "PlayerList"
+	pScroll.Size = UDim2.new(1, 0, 1, 0)
+	pScroll.BackgroundTransparency = 1
+	pScroll.BorderSizePixel = 0
+	pScroll.ScrollBarThickness = 3
+	pScroll.ScrollBarImageColor3 = NV_WHITE
+	pScroll.ScrollBarImageTransparency = 0.72
+	pScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	pScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	pScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+	pScroll.ZIndex = 3
+	pScroll.Parent = pListCard
+
+	local pPad = Instance.new("UIPadding", pScroll)
+	pPad.PaddingTop = UDim.new(0, 6)
+	pPad.PaddingBottom = UDim.new(0, 6)
+	pPad.PaddingLeft = UDim.new(0, 6)
+	pPad.PaddingRight = UDim.new(0, 6)
+
+	local pLayout = Instance.new("UIListLayout", pScroll)
+	pLayout.FillDirection = Enum.FillDirection.Vertical
+	pLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	pLayout.Padding = UDim.new(0, 4)
+
+	-- Bottom 3-icon action bar (shown when another player is selected)
+	local pActionBar = Instance.new("Frame")
+	pActionBar.Name = "ActionBar"
+	pActionBar.Size = UDim2.new(1, -28, 0, 48)
+	pActionBar.AnchorPoint = Vector2.new(0, 1)
+	pActionBar.Position = UDim2.new(0, 14, 1, -14)
+	pActionBar.BackgroundColor3 = NV_WHITE
+	pActionBar.BackgroundTransparency = 0.955
+	pActionBar.BorderSizePixel = 0
+	pActionBar.Visible = false
+	pActionBar.ZIndex = 3
+	pActionBar.Parent = pPanel
+	Instance.new("UICorner", pActionBar).CornerRadius = UDim.new(0, 14)
+
+	local pActionLayout = Instance.new("UIListLayout", pActionBar)
+	pActionLayout.FillDirection = Enum.FillDirection.Horizontal
+	pActionLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	pActionLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	pActionLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	pActionLayout.Padding = UDim.new(0, 6)
+
+	local selectedPlayer = nil
+	_G.CleanShell_SelectedPlayer = nil
+	local playerButtons = {}
+	local displayNameConns = {}
+	local actionButtons = {}
+
+	local ACTION_DEFS = {
+		{ mode = "facebang", icon = "fire-24-filled"     },
+		{ mode = "headsit",  icon = "couch-24-filled"    },
+		{ mode = "backpack", icon = "backpack-24-filled" },
+		{ mode = "kiss",     icon = "heart-24-filled"    },
+	}
+
+	updateActionBarVisuals = function()
+		local showBar = (selectedPlayer ~= nil and selectedPlayer ~= LP and selectedPlayer.Parent == Players)
+		pActionBar.Visible = showBar
+		pListCard.Size = showBar and UDim2.new(1, -28, 1, -152) or UDim2.new(1, -28, 1, -96)
+		for mode, ab in pairs(actionButtons) do
+			local isActive = (WeldIntent.active and WeldIntent.presetKey == mode and WeldIntent.target == selectedPlayer)
+			ab.button.BackgroundColor3 = NV_WHITE
+			ab.button.BackgroundTransparency = isActive and 0 or 0.94
+			ab.icon.ImageColor3 = isActive and NV_INK or Color3.fromRGB(215, 215, 222)
+		end
+	end
+
+	for i, def in ipairs(ACTION_DEFS) do
+		local abtn = Instance.new("TextButton")
+		abtn.Name = "Action_" .. def.mode
+		abtn.Size = UDim2.new(0, 55, 0, 36)
+		abtn.BackgroundColor3 = NV_WHITE
+		abtn.BackgroundTransparency = 0.94
+		abtn.BorderSizePixel = 0
+		abtn.AutoButtonColor = false
+		abtn.Text = ""
+		abtn.LayoutOrder = i
+		abtn.ZIndex = 4
+		abtn.Parent = pActionBar
+		Instance.new("UICorner", abtn).CornerRadius = UDim.new(0, 10)
+
+		local ico = Instance.new("ImageLabel")
+		ico.Size = UDim2.fromOffset(22, 22)
+		ico.AnchorPoint = Vector2.new(0.5, 0.5)
+		ico.Position = UDim2.fromScale(0.5, 0.5)
+		ico.BackgroundTransparency = 1
+		ico.ImageColor3 = Color3.fromRGB(215, 215, 222)
+		ico.ScaleType = Enum.ScaleType.Fit
+		ico.ZIndex = 5
+		ico.Parent = abtn
+
+		local spr = _G.CleanShell_MoltoSprites and _G.CleanShell_MoltoSprites[def.icon]
+		if spr then
+			csApplyMoltoSprite(ico, spr)
+		end
+
+		abtn.Activated:Connect(function()
+			if selectedPlayer and selectedPlayer ~= LP then
+				togglePlayerWeld(def.mode, selectedPlayer)
+			end
+		end)
+
+		actionButtons[def.mode] = { button = abtn, icon = ico, iconKey = def.icon }
+	end
+
+	local function applySearchFilter()
+		local q = string.lower(pSearchBox.Text or "")
+		for plr, entry in pairs(playerButtons) do
+			if q == "" then
+				entry.button.Visible = true
+			else
+				local dn = string.lower(plr.DisplayName or "")
+				local un = string.lower(plr.Name or "")
+				entry.button.Visible = (string.find(dn, q, 1, true) ~= nil) or (string.find(un, q, 1, true) ~= nil)
+			end
+		end
+	end
+
+	pSearchBox:GetPropertyChangedSignal("Text"):Connect(applySearchFilter)
+
+	local function updateSelectionVisuals()
+		for plr, entry in pairs(playerButtons) do
+			local isSel = (plr == selectedPlayer)
+			entry.button.BackgroundTransparency = isSel and 0.84 or 1
+			entry.stroke.Transparency = isSel and 0.72 or 1
+		end
+		updateActionBarVisuals()
+	end
+
+	local function resortPlayers()
+		local list = {}
+		for plr in pairs(playerButtons) do
+			table.insert(list, plr)
+		end
+		table.sort(list, function(a, b)
+			local da = string.lower(a.DisplayName or a.Name)
+			local db = string.lower(b.DisplayName or b.Name)
+			if da ~= db then return da < db end
+			return string.lower(a.Name) < string.lower(b.Name)
+		end)
+		for i, plr in ipairs(list) do
+			local entry = playerButtons[plr]
+			if entry and entry.button then
+				entry.button.LayoutOrder = i
+			end
+		end
+	end
+
+	local function addPlayerEntry(plr)
+		if not plr or playerButtons[plr] then return end
+
+		local btn = Instance.new("TextButton")
+		btn.Name = "Plr_" .. tostring(plr.UserId)
+		btn.Size = UDim2.new(1, 0, 0, 38)
+		btn.BackgroundColor3 = NV_WHITE
+		btn.BackgroundTransparency = 1
+		btn.BorderSizePixel = 0
+		btn.AutoButtonColor = false
+		btn.Text = ""
+		btn.ZIndex = 4
+		btn.Parent = pScroll
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
+
+		local stroke = Instance.new("UIStroke", btn)
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Color = NV_WHITE
+		stroke.Thickness = 1
+		stroke.Transparency = 1
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "DisplayName"
+		lbl.Size = UDim2.new(1, -24, 1, 0)
+		lbl.Position = UDim2.new(0, 12, 0, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 13
+		lbl.TextColor3 = TEXT_MAIN
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.TextTruncate = Enum.TextTruncate.AtEnd
+		lbl.Text = plr.DisplayName
+		lbl.ZIndex = 5
+		lbl.Parent = btn
+
+		btn.Activated:Connect(function()
+			if selectedPlayer == plr then
+				selectedPlayer = nil
+				if WeldIntent.active then
+					stopPlayerWeld()
+				end
+			else
+				selectedPlayer = plr
+			end
+			_G.CleanShell_SelectedPlayer = selectedPlayer
+			updateSelectionVisuals()
+		end)
+
+		playerButtons[plr] = { button = btn, stroke = stroke, label = lbl }
+		displayNameConns[plr] = plr:GetPropertyChangedSignal("DisplayName"):Connect(function()
+			if playerButtons[plr] and playerButtons[plr].label then
+				playerButtons[plr].label.Text = plr.DisplayName
+				resortPlayers()
+				applySearchFilter()
+			end
+		end)
+
+		resortPlayers()
+		applySearchFilter()
+		updateSelectionVisuals()
+	end
+
+	local function removePlayerEntry(plr)
+		if WeldIntent.active and WeldIntent.target == plr then
+			stopPlayerWeld()
+		end
+		if displayNameConns[plr] then
+			pcall(function() displayNameConns[plr]:Disconnect() end)
+			displayNameConns[plr] = nil
+		end
+		local entry = playerButtons[plr]
+		if entry then
+			if entry.button then entry.button:Destroy() end
+			playerButtons[plr] = nil
+		end
+		if selectedPlayer == plr then
+			selectedPlayer = nil
+			_G.CleanShell_SelectedPlayer = nil
+			updateSelectionVisuals()
+		end
+	end
+
+	table.insert(_csCleanup, function()
+		stopPlayerWeld()
+		for plr, conn in pairs(displayNameConns) do
+			pcall(function() conn:Disconnect() end)
+			displayNameConns[plr] = nil
+		end
+		for id, anim in pairs(AnimObjCache) do
+			pcall(function() anim:Destroy() end)
+			AnimObjCache[id] = nil
+		end
+		_G.CleanShell_SelectedPlayer = nil
+	end)
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		addPlayerEntry(plr)
+	end
+	trackConn(Players.PlayerAdded:Connect(addPlayerEntry))
+	trackConn(Players.PlayerRemoving:Connect(removePlayerEntry))
+
+	playerRow.Activated:Connect(function()
+		playerPanelGui.Enabled = not playerPanelGui.Enabled
+		if playerPanelGui.Enabled then
+			csSetTabMinimized("Player", "Player", "person-walking-24-filled", false)
+		end
+	end)
 end
 
 --// SYNK UGC Emotes & Animation Pack (inserted below)
@@ -5527,14 +6828,15 @@ local function setVoiceMuted(target, mute)
 	task.spawn(function()
 		pcall(function()
 			local descs = workspace:GetDescendants()
+			local tChar = target.Character
 			for i = 1, #descs do
 				local obj = descs[i]
 				if obj:IsA("AudioDeviceInput") and obj.Player == target then
 					muteAudioObj(obj, mute)
-				elseif (obj:IsA("Sound") or obj:IsA("AudioFader") or obj:IsA("AudioEmitter")) and target.Character and obj:IsDescendantOf(target.Character) then
+				elseif tChar and (obj:IsA("Sound") or obj:IsA("AudioFader") or obj:IsA("AudioEmitter")) and obj:IsDescendantOf(tChar) then
 					muteAudioObj(obj, mute)
 				end
-				if i % 1500 == 0 then task.wait() end
+				if i % 350 == 0 then task.wait() end
 			end
 		end)
 	end)
